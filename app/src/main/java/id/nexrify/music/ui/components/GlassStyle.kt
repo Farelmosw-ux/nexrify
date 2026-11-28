@@ -9,9 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.blur
@@ -19,7 +18,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.unit.dp
 import id.nexrify.music.ui.theme.GlassBorder
 import id.nexrify.music.ui.theme.GlassBorderActive
@@ -159,9 +162,8 @@ fun Modifier.nexGlassCard(
 
 
 /**
- * DropdownMenu tanpa background bawaan, supaya GlassDropdownContainer yang tampil.
- * Material3 versi BOM 2024.05 belum punya parameter containerColor dan shadowElevation,
- * jadi warna surface dibuat transparan lewat tema lokal.
+ * Menu titik tiga tanpa Surface bawaan Material (yang bikin kotak abu dan bayangan di belakang kartu kaca).
+ * Dipasang di dalam Box anchor, muncul di bawah ikon, rata kanan.
  */
 @Composable
 fun NexTransparentDropdownMenu(
@@ -169,14 +171,15 @@ fun NexTransparentDropdownMenu(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    MaterialTheme(
-        colorScheme = MaterialTheme.colorScheme.copy(surface = Color.Transparent),
-        shapes = MaterialTheme.shapes.copy(extraSmall = RoundedCornerShape(0.dp))
+    if (!expanded) return
+    val density = LocalDensity.current
+    val offset = with(density) { IntOffset(0, 44.dp.roundToPx()) }
+    Popup(
+        alignment = Alignment.TopEnd,
+        offset = offset,
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true)
     ) {
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = onDismissRequest,
-            content = content
-        )
+        Column(content = content)
     }
 }
