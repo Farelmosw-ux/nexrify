@@ -83,7 +83,7 @@ class CallRtc(
             s?.audioTracks?.forEach { remoteTrack ->
                 runCatching {
                     remoteTrack.setEnabled(true)
-                    remoteTrack.setVolume(10.0)
+                    remoteTrack.setVolume(REMOTE_GAIN)
                 }
             }
         }
@@ -91,7 +91,7 @@ class CallRtc(
             val remoteTrack = receiver?.track() as? AudioTrack
             runCatching {
                 remoteTrack?.setEnabled(true)
-                remoteTrack?.setVolume(10.0)
+                remoteTrack?.setVolume(REMOTE_GAIN)
             }
         }
         override fun onRemoveStream(s: MediaStream?) {}
@@ -119,7 +119,6 @@ class CallRtc(
         source = factory.createAudioSource(audioSourceConstraints)
         track = factory.createAudioTrack("nx_audio", source).apply {
             setEnabled(true)
-            setVolume(10.0)
         }
         pc.addTrack(track, listOf("nx_stream"))
     }
@@ -207,6 +206,8 @@ class CallRtc(
     }
 
     companion object {
+        /** Penguat suara lawan bicara (1.0 = normal). Dulu 10.0, terlalu besar sampai pecah dan suara malah tenggelam. */
+        private const val REMOTE_GAIN = 2.0
         @Volatile private var inited = false
         private val sharedLock = Any()
         private var sharedFactory: PeerConnectionFactory? = null
@@ -232,8 +233,8 @@ class CallRtc(
                 .build()
             val adm = JavaAudioDeviceModule.builder(app)
                 .setAudioAttributes(attrs)
-                .setUseHardwareAcousticEchoCanceler(true)
-                .setUseHardwareNoiseSuppressor(true)
+                .setUseHardwareAcousticEchoCanceler(false)
+                .setUseHardwareNoiseSuppressor(false)
                 .setSamplesReadyCallback { }
                 .createAudioDeviceModule()
             adm.setMicrophoneMute(false)
