@@ -164,6 +164,15 @@ private fun writeHidden(c: android.content.Context, key: String, set: Set<Long>)
         .putStringSet(key, set.map { it.toString() }.toSet()).apply()
 }
 
+private fun readCleared(c: android.content.Context, uid: String): Long =
+    if (uid.isBlank()) 0L else c.getSharedPreferences("nexrify_dm_cleared", android.content.Context.MODE_PRIVATE).getLong(uid, 0L)
+
+private fun writeCleared(c: android.content.Context, uid: String, ts: Long) {
+    c.getSharedPreferences("nexrify_dm_cleared", android.content.Context.MODE_PRIVATE).edit().putLong(uid, ts).apply()
+}
+
+private class SelMenuItem(val icon: ImageVector, val label: String, val danger: Boolean = false, val onClick: () -> Unit)
+
 private fun dmSameGroup(a: DmMessage?, b: DmMessage?): Boolean =
     a != null && b != null && a.call == null && b.call == null && a.uid == b.uid &&
         chatDayKey(a.ts) == chatDayKey(b.ts) && kotlin.math.abs(b.ts - a.ts) < 3 * 60_000L
@@ -270,8 +279,15 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
     var showContacts by remember { mutableStateOf(false) }
     var showMainMenu by remember { mutableStateOf(false) }
     var showAllStars by remember { mutableStateOf(false) }
-    var menuFor by remember { mutableStateOf<DmConversation?>(null) }
-    var confirmHide by remember { mutableStateOf<DmConversation?>(null) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var selMenu by remember { mutableStateOf(false) }
+    var confirmHideSel by remember { mutableStateOf(false) }
+    var confirmClearSel by remember { mutableStateOf(false) }
+    var confirmBlockSel by remember { mutableStateOf(false) }
+    var viewContactUser by remember { mutableStateOf<String?>(null) }
+    var clearTick by remember { mutableStateOf(0) }
+    val inboxCtx = LocalContext.current
+    val selecting = selected.isNotEmpty()
     var showArchive by remember { mutableStateOf(false) }
     var showRequests by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
@@ -308,6 +324,8 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
     LaunchedEffect(requestCount) { if (requestCount == 0) showRequests = false }
     LaunchedEffect(lockedCount) { if (lockedCount == 0) showLocked = false }
     BackHandler(enabled = showArchive || showRequests || showLocked) { showArchive = false; showRequests = false; showLocked = false }
+    LaunchedEffect(inbox) { if (selected.isNotEmpty()) selected = selected.filter { id -> inbox.any { it.uid == id } }.toSet() }
+    BackHandler(enabled = selecting) { selected = emptySet(); selMenu = false }
 
     DisposableEffect(Unit) {
         dms.watchInbox(true)
@@ -316,6 +334,70 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {
+            if (selecting) {
+                val sel = inbox.filter { it.uid in selected }
+                val allPinned = sel.isNotEmpty() && sel.all { it.pinned }
+                val allMuted = sel.isNotEmpty() && sel.all { it.muted }
+                val allArchived = sel.isNotEmpty() && sel.all { it.archived }
+                val allLocked = sel.isNotEmpty() && sel.all { dms.isChatLocked(it.uid) }
+                val one = sel.singleOrNull()
+                fun runAll(action: String, on: Boolean) {
+                    val ids = selected.toList()
+                    selected = emptySet(); selMenu = false
+                    scope.launch { for (id in ids) dms.inboxAction(action, id, on)?.let { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
+                }
+                val items = buildList<SelMenuItem> {
+                    if (one != null && !one.note) add(SelMenuItem(NexIcons.Person, "Lihat kontak") { selMenu = false; viewContactUser = one.username; selected = emptySet() })
+                    if (sel.any { it.unread == 0 }) add(SelMenuItem(NexIcons.Mail, S.dmMarkUnread) {
+                        val ids = sel.filter { it.unread == 0 }.map { it.uid }
+                        selMenu = false; selected = emptySet()
+                        scope.launch { for (id in ids) dms.inboxAction("dm_unread", id)?.let { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
+                    })
+                    add(SelMenuItem(NexIcons.Check, "Pilih semua") { selMenu = false; selected = shown.map { it.uid }.toSet() })
+                    add(SelMenuItem(NexIcons.Lock, if (allLocked) S.dmUnlockChat else S.dmLockChat) {
+                        selMenu = false
+                        if (allLocked) {
+                            sel.forEach { dms.setChatLocked(it.uid, it.username, false) }
+                            selected = emptySet()
+                        } else if (!dms.lockEnabled()) {
+                            NexNotifier.info(currentStrings().dmLockNeedPin, currentStrings().dmTitle)
+                            showSettingsSheet = true
+                        } else {
+                            sel.filter { !dms.isChatLocked(it.uid) }.forEach { dms.setChatLocked(it.uid, it.username, true) }
+                            selected = emptySet()
+                        }
+                    })
+                    add(SelMenuItem(NexIcons.DeleteOutline, "Bersihkan obrolan") { selMenu = false; confirmClearSel = true })
+                    if (one != null && !one.note) add(SelMenuItem(NexIcons.Block, "Blokir", danger = true) { selMenu = false; confirmBlockSel = true })
+                }
+                Row(
+                    Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TopIcon(NexIcons.ArrowBack) { selected = emptySet(); selMenu = false }
+                    Text(
+                        selected.size.toString(),
+                        style = Typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f).padding(start = 6.dp)
+                    )
+                    TopIcon(NexIcons.Pin) { runAll("dm_pin", !allPinned) }
+                    TopIcon(NexIcons.DeleteOutline) { confirmHideSel = true }
+                    TopIcon(if (allMuted) NexIcons.Bell else NexIcons.BellOff) { runAll("dm_mute", !allMuted) }
+                    TopIcon(NexIcons.Download) { runAll("dm_archive", !allArchived) }
+                    Box {
+                        TopIcon(NexIcons.MoreVert) { selMenu = true }
+                        NexTransparentDropdownMenu(expanded = selMenu, onDismissRequest = { selMenu = false }) {
+                            GlassDropdownContainer(modifier = Modifier.width(230.dp)) {
+                                items.forEachIndexed { i, mi ->
+                                    if (i > 0) HorizontalDivider(color = colors.border.copy(alpha = 0.4f))
+                                    PremiumMenuRow(icon = mi.icon, label = mi.label, danger = mi.danger, onClick = mi.onClick)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -420,14 +502,25 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
                         val draft = dmDrafts[c.uid].orEmpty()
                         Row(
                             Modifier.fillMaxWidth()
-                                .combinedClickable(onClick = { onOpenChat(c.username) }, onLongClick = { menuFor = c })
+                                .background(if (c.uid in selected) colors.card else Color.Transparent)
+                                .combinedClickable(
+                                    onClick = { if (selecting) selected = if (c.uid in selected) selected - c.uid else selected + c.uid else onOpenChat(c.username) },
+                                    onLongClick = { selected = if (c.uid in selected) selected - c.uid else selected + c.uid }
+                                )
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            if (c.note && meUser != null) {
-                                NexAvatar(meUser!!, 50.dp)
-                            } else {
-                                ChatAvatar(c.uid, c.av, c.display.ifBlank { c.username }, 50.dp)
+                            Box {
+                                if (c.note && meUser != null) {
+                                    NexAvatar(meUser!!, 50.dp)
+                                } else {
+                                    ChatAvatar(c.uid, c.av, c.display.ifBlank { c.username }, 50.dp)
+                                }
+                                if (c.uid in selected) Box(
+                                    Modifier.align(Alignment.BottomEnd).size(20.dp).clip(CircleShape).background(colors.textPrimary)
+                                        .border(2.dp, colors.background, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) { Icon(NexIcons.Check, null, tint = colors.background, modifier = Modifier.size(12.dp)) }
                             }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
@@ -445,7 +538,7 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
                                     Text("${S.dmDraftLabel}: $draft", color = RED, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 } else {
                                     Text(
-                                        (if (c.fromMe) "${S.dmYou}: " else "") + c.last,
+                                        if (c.ts <= remember(clearTick, c.uid) { readCleared(inboxCtx, c.uid) }) "" else (if (c.fromMe) "${S.dmYou}: " else "") + c.last,
                                         color = if (c.unread > 0) colors.textPrimary else colors.textMuted,
                                         fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
@@ -714,60 +807,67 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
         }
     }
 
-    menuFor?.let { c ->
-        ModalBottomSheet(
-            onDismissRequest = { menuFor = null },
-            containerColor = colors.background,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-                Text(c.display.ifBlank { c.username }, color = colors.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-                SheetRow(NexIcons.Pin, if (c.pinned) S.dmUnpin else S.dmPin) {
-                    menuFor = null
-                    scope.launch { dms.inboxAction("dm_pin", c.uid, !c.pinned)?.let { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
-                }
-                SheetRow(if (c.muted) NexIcons.Bell else NexIcons.BellOff, if (c.muted) S.dmUnmute else S.dmMute) {
-                    menuFor = null
-                    scope.launch { dms.inboxAction("dm_mute", c.uid, !c.muted)?.let { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
-                }
-                if (c.unread == 0) SheetRow(NexIcons.Mail, S.dmMarkUnread) {
-                    menuFor = null
-                    scope.launch { dms.inboxAction("dm_unread", c.uid)?.let { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
-                }
-                SheetRow(NexIcons.Lock, if (dms.isChatLocked(c.uid)) S.dmUnlockChat else S.dmLockChat) {
-                    menuFor = null
-                    if (dms.isChatLocked(c.uid)) {
-                        dms.setChatLocked(c.uid, c.username, false)
-                    } else if (!dms.lockEnabled()) {
-                        NexNotifier.info(currentStrings().dmLockNeedPin, currentStrings().dmTitle)
-                        showSettingsSheet = true
-                    } else {
-                        dms.setChatLocked(c.uid, c.username, true)
-                    }
-                }
-                SheetRow(NexIcons.Download, if (c.archived) S.dmUnarchive else S.dmArchive) {
-                    menuFor = null
-                    scope.launch { dms.inboxAction("dm_archive", c.uid, !c.archived)?.let { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
-                }
-                SheetRow(NexIcons.DeleteOutline, S.dmDeleteChat, danger = true) { confirmHide = c; menuFor = null }
-            }
-        }
-    }
+    if (confirmHideSel) AlertDialog(
+        onDismissRequest = { confirmHideSel = false },
+        containerColor = colors.surface,
+        title = { Text(S.dmDeleteChat, color = colors.textPrimary) },
+        text = { Text(S.dmDeleteChatBody, color = colors.textSecondary) },
+        confirmButton = {
+            TextButton(onClick = {
+                val ids = selected.toList()
+                confirmHideSel = false; selected = emptySet()
+                ids.forEach { dmDrafts.remove(it) }
+                scope.launch { for (id in ids) dms.inboxAction("dm_hide", id)?.let { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
+            }) { Text(S.dmDeleteAction, color = RED) }
+        },
+        dismissButton = { TextButton(onClick = { confirmHideSel = false }) { Text(S.dmCancel, color = colors.textPrimary) } }
+    )
 
-    confirmHide?.let { c ->
-        AlertDialog(
-            onDismissRequest = { confirmHide = null },
+    if (confirmClearSel) AlertDialog(
+        onDismissRequest = { confirmClearSel = false },
+        containerColor = colors.surface,
+        title = { Text("Bersihkan obrolan?", color = colors.textPrimary) },
+        text = { Text("Semua pesan di obrolan ini dihapus dari perangkatmu. Pesan di sisi lawan bicara tidak ikut terhapus.", color = colors.textSecondary) },
+        confirmButton = {
+            TextButton(onClick = {
+                inbox.filter { it.uid in selected }.forEach { writeCleared(inboxCtx, it.uid, it.ts) }
+                clearTick++
+                confirmClearSel = false; selected = emptySet()
+                NexNotifier.info("Obrolan dibersihkan", currentStrings().dmTitle)
+            }) { Text("Bersihkan", color = RED) }
+        },
+        dismissButton = { TextButton(onClick = { confirmClearSel = false }) { Text(S.dmCancel, color = colors.textPrimary) } }
+    )
+
+    if (confirmBlockSel) {
+        val target = inbox.firstOrNull { it.uid in selected }
+        if (target == null) confirmBlockSel = false else AlertDialog(
+            onDismissRequest = { confirmBlockSel = false },
             containerColor = colors.surface,
-            title = { Text(S.dmDeleteChat, color = colors.textPrimary) },
-            text = { Text(S.dmDeleteChatBody, color = colors.textSecondary) },
+            title = { Text("Blokir ${target.display.ifBlank { target.username }}?", color = colors.textPrimary) },
+            text = { Text("Dia tidak bisa lagi mengirim pesan atau menelepon kamu.", color = colors.textSecondary) },
             confirmButton = {
                 TextButton(onClick = {
-                    confirmHide = null
-                    dmDrafts.remove(c.uid)
-                    scope.launch { dms.inboxAction("dm_hide", c.uid)?.let { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
-                }) { Text(S.dmDeleteAction, color = RED) }
+                    confirmBlockSel = false; selected = emptySet()
+                    scope.launch {
+                        if (dms.setBlock(target.uid, true)) NexNotifier.info("Kontak diblokir", currentStrings().dmTitle)
+                        else NexNotifier.warning(dmErrText("network"), currentStrings().dmTitle)
+                    }
+                }) { Text("Blokir", color = RED) }
             },
-            dismissButton = { TextButton(onClick = { confirmHide = null }) { Text(S.dmCancel, color = colors.textPrimary) } }
+            dismissButton = { TextButton(onClick = { confirmBlockSel = false }) { Text(S.dmCancel, color = colors.textPrimary) } }
+        )
+    }
+
+    viewContactUser?.let { u ->
+        ChatProfileSheet(
+            username = u,
+            isMe = false,
+            isMuted = false,
+            onMention = { viewContactUser = null },
+            onToggleMute = {},
+            onDismiss = { viewContactUser = null },
+            showMention = false
         )
     }
 }
@@ -1363,8 +1463,10 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
     val hiddenCtx = LocalContext.current
     val hiddenKey = "h_" + (peer?.uid ?: "")
     var hiddenSeqs by remember(hiddenKey) { mutableStateOf(readHidden(hiddenCtx, hiddenKey)) }
+    val clearedTs = remember(peer?.uid) { readCleared(hiddenCtx, peer?.uid.orEmpty()) }
     val messages = (if (shownPeer != null && livePeer?.uid == shownPeer.uid) liveMessages else emptyList())
         .let { all -> if (hiddenSeqs.isEmpty()) all else all.filter { it.seq <= 0L || it.seq !in hiddenSeqs } }
+        .let { all -> if (clearedTs <= 0L) all else all.filter { it.ts > clearedTs } }
 
     LaunchedEffect(Unit) { dms.errors.collect { NexNotifier.warning(dmErrText(it), currentStrings().dmTitle) } }
 
@@ -1754,7 +1856,7 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
                         val nextMsg = messages.getOrNull(i + 1)
                         val groupedPrev = prev != null && dmSameGroup(prev, m)
                         val groupedNext = dmSameGroup(m, nextMsg)
-                        if (m.call != null) DmCallRow(m, m.uid == myId, onRecordVoice = { if (!recording) startVoice() }, onCallBack = { placeCall() }) else DmBubble(
+                        if (m.call != null) DmCallRow(m, m.uid == myId, onRecordVoice = { if (!recording) startVoice() }, onCallBack = { placeCall() }, onTap = { placeCall() }, onLong = { if (m.seq > 0) deleteMsg = m }) else DmBubble(
                             firstInGroup = !groupedPrev, lastInGroup = !groupedNext,
                             m = m, mine = m.uid == myId, read = m.uid == myId && m.seq > 0 && peerRead >= m.seq, myId = myId,
                             starred = m.seq in stars,
@@ -2193,7 +2295,7 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
 
     deleteMsg?.let { m ->
         DmDeleteDialog(
-            canDeleteForAll = m.uid == myId && !m.deleted,
+            canDeleteForAll = m.uid == myId && !m.deleted && m.call == null,
             onDismiss = { deleteMsg = null },
             onForMe = {
                 deleteMsg = null
@@ -2961,8 +3063,9 @@ private fun PinPad(title: String, error: String?, onComplete: (String) -> Unit) 
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun DmCallRow(m: DmMessage, mine: Boolean, onRecordVoice: () -> Unit, onCallBack: () -> Unit) {
+private fun DmCallRow(m: DmMessage, mine: Boolean, onRecordVoice: () -> Unit, onCallBack: () -> Unit, onTap: () -> Unit, onLong: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     val c = m.call ?: return
     val missedIn = c.status == "missed" && !mine
@@ -2979,7 +3082,9 @@ private fun DmCallRow(m: DmMessage, mine: Boolean, onRecordVoice: () -> Unit, on
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Column(Modifier.widthIn(min = 220.dp, max = 300.dp).clip(shape).background(bg).padding(6.dp)) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(fg.copy(alpha = 0.08f)).padding(horizontal = 10.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(fg.copy(alpha = 0.08f))
+                    .combinedClickable(onClick = onTap, onLongClick = onLong)
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(fg.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
