@@ -141,6 +141,9 @@ fun CallOverlay() {
     val speaker by cm.speaker.collectAsState()
     val seconds by cm.seconds.collectAsState()
     val answerReq by CallNav.answerRequested.collectAsState()
+    val inPip by id.nexrify.music.data.call.CallPip.inPip.collectAsState()
+    val ctx = LocalContext.current
+    var askPip by remember { mutableStateOf(false) }
     var minimized by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     val answer = rememberMicPermission { cm.accept() }
@@ -164,6 +167,47 @@ fun CallOverlay() {
 
     val p = peer
     if (phase == CallPhase.IDLE || p == null) return
+
+    // Minta izin PiP sekali, begitu telepon tersambung dan izinnya belum aktif.
+    LaunchedEffect(phase) {
+        if (phase != CallPhase.ACTIVE) return@LaunchedEffect
+        val prefs = ctx.getSharedPreferences("nex_call", android.content.Context.MODE_PRIVATE)
+        if (!id.nexrify.music.data.call.CallPip.allowed(ctx) && !prefs.getBoolean("pip_asked", false)) {
+            prefs.edit().putBoolean("pip_asked", true).apply()
+            askPip = true
+        }
+    }
+    if (askPip) {
+        val en = currentStrings().english
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askPip = false },
+            title = { Text(if (en) "Allow picture-in-picture" else "Izinkan picture-in-picture") },
+            text = { Text(if (en) "So the call keeps showing in a small window when you leave the app." else "Biar telepon tetap tampil di jendela kecil waktu kamu keluar dari aplikasi.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    askPip = false
+                    val pkg = android.net.Uri.parse("package:" + ctx.packageName)
+                    runCatching {
+                        ctx.startActivity(android.content.Intent("android.settings.PICTURE_IN_PICTURE_SETTINGS", pkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.recoverCatching {
+                        ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                }) { Text(if (en) "Open settings" else "Buka pengaturan") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { askPip = false }) { Text(if (en) "Later" else "Nanti") } }
+        )
+    }
+
+    // Jendela kecil PiP: foto lawan bicara di tengah, foto sendiri kecil di pojok kanan bawah.
+    if (inPip) {
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) {
+            PipCallView(uid = p.uid, av = p.av, name = p.display.ifBlank { p.username })
+        }
+        return
+    }
     val group = members.size > 1
     val title = if (group) members.joinToString(", ") { it.peer.display.ifBlank { it.peer.username } } else p.display.ifBlank { p.username }
     val primaryState = members.firstOrNull { it.peer.uid == p.uid }?.state ?: "calling"
@@ -420,5 +464,28 @@ private fun RoundCallButton(
         }
         Spacer(Modifier.height(8.dp))
         Text(label, color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+
+@Composable
+private fun PipCallView(uid: String, av: String, name: String) {
+    val me by AccountManager.getInstance().user.collectAsState()
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color(0xFF0F161B)),
+        contentAlignment = Alignment.Center
+    ) {
+        val big = maxWidth * 0.62f
+        val small = maxWidth * 0.26f
+        Box(Modifier.size(big).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+            ChatAvatar(uid, av, name, big)
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(8.dp).size(small)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Color(0xFF26292D)),
+            contentAlignment = Alignment.Center
+        ) {
+            id.nexrify.music.ui.components.NexAvatar(me, small, showRole = false)
+        }
     }
 }
