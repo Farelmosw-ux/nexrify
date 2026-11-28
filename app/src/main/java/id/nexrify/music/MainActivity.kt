@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -132,6 +133,35 @@ class MainActivity : ComponentActivity() {
             application as androidx.lifecycle.ViewModelStoreOwner,
             androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.getInstance(application)
         )[MusicViewModel::class.java]
+    }
+
+    private fun callWantsPip(): Boolean {
+        val ph = id.nexrify.music.data.call.CallManager.getInstance().phase.value
+        return ph == id.nexrify.music.data.call.CallPhase.ACTIVE ||
+            ph == id.nexrify.music.data.call.CallPhase.OUTGOING ||
+            ph == id.nexrify.music.data.call.CallPhase.CONNECTING
+    }
+
+    private fun pipParams(): android.app.PictureInPictureParams {
+        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(9, 19))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            b.setAutoEnterEnabled(callWantsPip())
+            b.setSeamlessResizeEnabled(true)
+        }
+        return b.build()
+    }
+
+    /** Tekan Home atau geser keluar saat telepon berjalan: layar panggilan jadi jendela kecil (PiP). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && callWantsPip() && id.nexrify.music.data.call.CallPip.allowed(this)) {
+            runCatching { enterPictureInPictureMode(pipParams()) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        id.nexrify.music.data.call.CallPip.inPip.value = isInPictureInPictureMode
     }
 
     override fun onStart() {
@@ -208,6 +238,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         handleChatIntent(intent)
         if (savedInstanceState == null) handleLinkIntent(intent)
+
+        // Biar Android 12 ke atas bisa masuk PiP otomatis begitu telepon berjalan.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            androidx.lifecycle.lifecycleScope.launch {
+                id.nexrify.music.data.call.CallManager.getInstance().phase.collect {
+                    runCatching { setPictureInPictureParams(pipParams()) }
+                }
+            }
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
