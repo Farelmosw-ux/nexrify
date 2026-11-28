@@ -49,6 +49,21 @@ object CallNav {
     val answerRequested = MutableStateFlow(false)
 }
 
+/** Status picture-in-picture untuk layar panggilan. */
+object CallPip {
+    val inPip = MutableStateFlow(false)
+
+    /** Apakah izin PiP untuk aplikasi ini aktif di pengaturan sistem. */
+    fun allowed(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        if (!ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
+        return runCatching {
+            val ops = ctx.getSystemService(android.app.AppOpsManager::class.java)
+            ops.checkOpNoThrow("android:picture_in_picture", android.os.Process.myUid(), ctx.packageName) == android.app.AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(true)
+    }
+}
+
 class CallManager private constructor(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
