@@ -87,6 +87,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -241,7 +242,7 @@ class MainActivity : ComponentActivity() {
 
         // Biar Android 12 ke atas bisa masuk PiP otomatis begitu telepon berjalan.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            androidx.lifecycle.lifecycleScope.launch {
+            lifecycleScope.launch {
                 id.nexrify.music.data.call.CallManager.getInstance().phase.collect {
                     runCatching { setPictureInPictureParams(pipParams()) }
                 }
