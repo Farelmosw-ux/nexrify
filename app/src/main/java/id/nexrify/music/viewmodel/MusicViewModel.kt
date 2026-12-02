@@ -139,7 +139,6 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     val settingsManager = id.nexrify.music.data.settings.SettingsManager.getInstance()
     val themeMode = settingsManager.themeMode
-    val themeStyle = settingsManager.themeStyle
     val audioQuality = settingsManager.audioQuality
 
     val audioOutputManager = id.nexrify.music.data.audio.AudioOutputManager.getInstance(getApplication())
@@ -241,6 +240,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val playlistManager = id.nexrify.music.data.playlist.PlaylistManager.getInstance(getApplication())
     val playlists = playlistManager.playlists
 
+    val watchLaterTracks = playlistManager.watchLaterTracks
+    fun toggleWatchLater(track: Track): Boolean = playlistManager.toggleWatchLater(track)
+    fun removeFromWatchLater(trackId: String) = playlistManager.removeFromWatchLater(trackId)
+
+    /** Putar daftar Putar Nanti. Konteks pencarian lama dihapus karena sumbernya sekarang daftar ini. */
+    fun playWatchLater(startTrack: Track? = null, shuffle: Boolean = false) {
+        val tracks = watchLaterTracks.value
+        if (tracks.isEmpty()) return
+        val list = if (shuffle) tracks.shuffled() else tracks
+        playTrack(startTrack ?: list.first(), list)
+    }
+
     fun createPlaylist(name: String) = playlistManager.createPlaylist(name)
     fun deletePlaylist(id: String) = playlistManager.deletePlaylist(id)
     fun renamePlaylist(id: String, name: String) = playlistManager.renamePlaylist(id, name)
@@ -336,6 +347,25 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private val playlistQueue = java.util.Collections.synchronizedList(mutableListOf<Track>())
     private var currentIndex = -1
+
+    // ---- Search Context Lock & prioritas pemutaran ----
+    /** Konteks sesi putar aktif (mis. "DJ Sad"). Null = tanpa konteks. Diganti saat pengguna memutar dari pencarian/playlist baru. */
+    @Volatile private var playbackContext: id.nexrify.music.data.search.SearchContext.MusicContext? = null
+    /** Lagu yang ditambahkan pengguna lewat "Putar berikutnya"/"Tambah ke antrean". Selalu diputar sebelum lagu autoplay. */
+    private val manualIds = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** Lagu yang dimasukkan sistem (hasil pencarian lanjutan, radio). */
+    private val autoIds = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** Kata kunci yang menghasilkan daftar hasil pencarian yang sedang tampil. */
+    @Volatile private var resultsQuery: String = ""
+    private val playHistory = java.util.ArrayDeque<String>()
+    private var suppressHistory = false
+    private val shufflePlayed = HashSet<String>()
+    private var topUpJob: Job? = null
+    private var playedFromAuto = false
+
+    private val _playFailure = MutableStateFlow<Track?>(null)
+    /** Lagu yang gagal diputar dan menunggu pengguna mencoba lagi. Null kalau tidak ada. */
+    val playFailure = _playFailure.asStateFlow()
 
     private val offline = id.nexrify.music.data.download.OfflineManager.getInstance()
     private val network = id.nexrify.music.data.network.NetworkMonitor.getInstance()
@@ -443,6 +473,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 if (existing < currentIndex) currentIndex--
             }
             playlistQueue.add((currentIndex + 1).coerceIn(0, playlistQueue.size), track.copy(streamUrl = null))
+            manualIds.add(track.id)
+            autoIds.remove(track.id)
         }
         publishQueue()
         saveSnapshot()
@@ -455,7 +487,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         synchronized(playlistQueue) {
-            if (playlistQueue.none { it.id == track.id }) playlistQueue.add(track.copy(streamUrl = null))
+            if (playlistQueue.none { it.id == track.id }) {
+                // Pilihan manual didahulukan dari lagu autoplay: masuk setelah antrean manual yang sudah ada, sebelum lagu otomatis.
+                var at = (currentIndex + 1).coerceIn(0, playlistQueue.size)
+                while (at < playlistQueue.size && playlistQueue[at].id in manualIds) at++
+                playlistQueue.add(at, track.copy(streamUrl = null))
+                manualIds.add(track.id)
+            }
         }
         publishQueue()
         saveSnapshot()
@@ -528,6 +566,27 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      * Event pemutar yang bukan milik lagu yang sekarang dipilih (sisa lagu lama saat lagu baru masih disiapkan).
      * Dulu event seperti ini memicu skipNext() sehingga lagu A yang dipilih malah diganti lagu B.
      */
+    /**
+     * Lagu gagal diputar. Tidak ada penggantian diam diam:
+     *  - Dipilih langsung oleh pengguna: tetap di lagu itu, tampilkan status asli, tombol putar = coba lagi.
+     *  - Datang dari autoplay/antrean otomatis: lanjut ke lagu berikutnya, tapi pengguna diberi tahu lagu mana yang dilewati.
+     */
+    private fun reportUnplayable(track: Track) {
+        val st = id.nexrify.music.i18n.currentStrings()
+        _isLoadingTrack.value = false
+        _isPlaying.value = false
+        val nextTrack = synchronized(playlistQueue) { playlistQueue.getOrNull(currentIndex + 1) }
+        if (playedFromAuto && nextTrack != null && consecutiveErrors < 3) {
+            consecutiveErrors++
+            id.nexrify.music.ui.components.NexNotifier.warning(st.trackUnavailableSkipped(track.title, nextTrack.title), st.trackUnavailableTitle)
+            skipNext(fromAuto = true)
+        } else {
+            _playFailure.value = track
+            mediaController?.pause()
+            id.nexrify.music.ui.components.NexNotifier.error(st.trackUnavailable(track.title), st.trackUnavailableTitle)
+        }
+    }
+
     private fun isStalePlayerEvent(): Boolean {
         if (resolvingTrack) return true
         val cur = _currentTrack.value ?: return false
@@ -776,7 +835,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                                 // Abaikan "selesai" milik lagu lama saat lagu baru masih disiapkan.
                                 if (isStalePlayerEvent()) return
                                 // Di Musik Bareng giliran berikutnya diatur server, jangan lompat ke lagu antrian.
-                                if (!mubarLocked) skipNext()
+                                if (!mubarLocked) skipNext(fromAuto = true)
                             }
                             Player.STATE_IDLE -> {
                                 _isLoadingTrack.value = false
@@ -836,7 +895,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         streamRetries = 0
                         _isLoadingTrack.value = false
                         _isPlaying.value = false
-                        skipNext()
+                        failing?.let { reportUnplayable(it) } ?: skipNext(fromAuto = true)
                     }
                 })
                 // The service can outlive the Activity after it is swiped from Recents.
@@ -863,6 +922,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val artist = metadata.artist?.toString().orEmpty()
         if (title.isBlank() && artist.isBlank()) return
         val mediaId = item.mediaId.takeIf { it.isNotBlank() } ?: item.localConfiguration?.uri?.toString().orEmpty()
+        // Akar masalah "pilih A tapi tampil/putar B": selagi lagu baru disiapkan, pemutar masih memegang lagu lama. Event metadata
+        // dari lagu lama itu dulu menimpa _currentTrack sehingga Mini Player, Now Playing, dan antrean kembali ke lagu lama.
+        val selected = _currentTrack.value
+        if (resolvingTrack && selected != null && selected.id != mediaId) return
         val artwork = metadata.artworkUri?.toString().orEmpty()
         val existing = _currentTrack.value
         val recovered = if (existing != null && existing.id == mediaId) {
@@ -991,6 +1054,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             _searchResults.value = emptyList()
             _searchOthers.value = emptyList()
             _isSearching.value = false
+            resultsQuery = ""
             return
         }
         suggestJob = viewModelScope.launch {
@@ -1001,9 +1065,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             delay(350)
             _isSearching.value = true
             try {
-                val ranked = repository.searchTracksRanked(query)
+                val filter = _searchFilter.value
+                val ranked = if (filter == "All") repository.searchTracksRanked(query)
+                else repository.searchTracksRankedFiltered(query, filter)
                 _searchResults.value = ranked.primary
                 _searchOthers.value = ranked.others
+                // Konteks putar dibuat dari kata kunci yang benar benar menghasilkan daftar ini, termasuk pencarian saat mengetik.
+                resultsQuery = query.trim()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1035,6 +1103,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         _suggestions.value = emptyList()
         _searchResults.value = emptyList()
         _searchOthers.value = emptyList()
+        resultsQuery = ""
+    }
+
+    private val _searchFilter = MutableStateFlow("All")
+    /** Filter hasil pencarian: "All", "Songs", atau "Videos". */
+    val searchFilter = _searchFilter.asStateFlow()
+
+    fun resetSearchFilter() { _searchFilter.value = "All" }
+
+    fun setSearchFilter(filter: String, query: String) {
+        if (_searchFilter.value == filter) return
+        _searchFilter.value = filter
+        if (query.isNotBlank()) search(query)
     }
 
     fun search(query: String, forceRefresh: Boolean = false) {
@@ -1044,15 +1125,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             _searchResults.value = emptyList()
             _searchOthers.value = emptyList()
             _isSearching.value = false
+            resultsQuery = ""
             return
         }
         searchJob = viewModelScope.launch {
             _isSearching.value = true
             try {
-                val ranked = repository.searchTracksRanked(query, forceRefresh)
+                val filter = _searchFilter.value
+                val ranked = if (filter == "All") repository.searchTracksRanked(query, forceRefresh)
+                else repository.searchTracksRankedFiltered(query, filter)
                 val results = ranked.primary
                 _searchResults.value = results
                 _searchOthers.value = ranked.others
+                resultsQuery = query.trim()
 
                 // Pre-warm audio URLs for top 2 search results in background
                 launch(Dispatchers.IO) {
@@ -1074,15 +1159,124 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Putar satu lagu tanpa konteks pencarian (dari Beranda, DM, dll). Konteks lama dihapus: sesi baru. */
     fun playTrackFromSearch(track: Track) {
         if (mubarBlocked()) return
+        playbackContext = null
+        resetQueueBookkeeping()
         playlistQueue.clear()
         playlistQueue.add(track)
         currentIndex = 0
         playTrack(track, playlistQueue)
     }
 
-    fun playTrack(track: Track, newQueue: List<Track> = emptyList(), startPositionMs: Long = 0L) {
+    /**
+     * Putar lagu yang dipilih dari daftar hasil pencarian dan kunci konteks pencariannya.
+     * Pilihan pengguna selalu diputar lebih dulu. Untuk pencarian bermaksud (genre/mood, mis. "DJ Sad") sisa hasil yang
+     * relevan menjadi antrean berikutnya, sehingga autoplay tidak keluar dari konteks.
+     */
+    fun playFromSearchResults(track: Track) {
+        if (mubarBlocked()) return
+        val query = resultsQuery
+        val results = _searchResults.value + _searchOthers.value
+        if (query.isBlank() || results.none { it.id == track.id }) {
+            playTrackFromSearch(track)
+            return
+        }
+        val ctx = id.nexrify.music.data.search.SearchContext.parse(
+            query, id.nexrify.music.data.search.SearchContext.Source.SEARCH, track
+        )
+        playbackContext = ctx
+        resetQueueBookkeeping()
+        val upcoming = if (ctx.isDescriptive) {
+            results.filter { it.id != track.id }
+                .filter { id.nexrify.music.data.search.SearchContext.acceptableForAutoplay(ctx, it, relaxed = true) }
+                .take(40)
+        } else emptyList()
+        synchronized(playlistQueue) {
+            playlistQueue.clear()
+            playlistQueue.add(track)
+            playlistQueue.addAll(upcoming)
+            autoIds.addAll(upcoming.map { it.id })
+            currentIndex = 0
+        }
+        playTrack(track, playlistQueue)
+    }
+
+    private fun resetQueueBookkeeping() {
+        manualIds.clear()
+        autoIds.clear()
+        shufflePlayed.clear()
+        playHistory.clear()
+        topUpJob?.cancel()
+    }
+
+    /**
+     * Isi antrean autoplay. Konteks deskriptif (genre/mood/bahasa) menyaring dan mengurutkan menurut relevansi; tanpa konteks
+     * dipakai selera pengguna. Sumber: radio lagu jangkar, radio lagu sekarang, dan pencarian ulang kata kunci konteks.
+     */
+    private fun topUpAutoplay(seed: Track) {
+        if (!network.isOnline()) return
+        topUpJob?.cancel()
+        val ctx = playbackContext
+        topUpJob = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val gathered = ArrayList<Track>()
+                if (ctx != null && ctx.isDescriptive) {
+                    ctx.anchorTrackId?.let { gathered += repository.getRadioTracks(it) }
+                    if (seed.id != ctx.anchorTrackId) gathered += repository.getRadioTracks(seed.id)
+                    gathered += repository.searchTracksRanked(ctx.query).primary
+                } else {
+                    gathered += repository.getRadioTracks(seed.id)
+                }
+                val stillValid = if (ctx != null && ctx.isDescriptive) playbackContext === ctx else _currentTrack.value?.id == seed.id
+                if (!stillValid) return@launch
+                var added = appendAutoplay(seed, gathered, ctx)
+                if (added == 0 && ctx != null && ctx.isDescriptive) {
+                    // Tidak ada kandidat yang cocok sama sekali: pakai rekomendasi umum dan beri tahu pengguna.
+                    val general = repository.getRadioTracks(seed.id)
+                    if (playbackContext === ctx) {
+                        playbackContext = null
+                        added = appendAutoplay(seed, general, null)
+                        if (added > 0) id.nexrify.music.ui.components.NexNotifier.info(id.nexrify.music.i18n.currentStrings().autoplayFallback(ctx.query))
+                    }
+                }
+                if (added > 0) {
+                    val second = synchronized(playlistQueue) { playlistQueue.getOrNull(currentIndex + 1) }
+                    if (second != null) repository.getAudioStreamUrl(second.url, settingsManager.audioQuality.value)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.d("NexrifyVM", "Autoplay top up: ${e.message}")
+            }
+        }
+    }
+
+    /** Tambahkan kandidat autoplay ke akhir antrean. Mengembalikan jumlah lagu yang benar-benar ditambahkan. */
+    private fun appendAutoplay(
+        seed: Track,
+        raw: List<Track>,
+        ctx: id.nexrify.music.data.search.SearchContext.MusicContext?
+    ): Int {
+        val added: List<Track>
+        synchronized(playlistQueue) {
+            val existing = playlistQueue.map { it.id }.toHashSet()
+            val fresh = raw.filter { it.id.isNotBlank() && it.id != seed.id && it.id !in existing }.distinctBy { it.id }
+            added = if (ctx != null && ctx.isDescriptive) {
+                val relevant = id.nexrify.music.data.search.SearchContext.filterForAutoplay(ctx, fresh)
+                id.nexrify.music.data.search.SearchContext.sortByRelevance(ctx, tasteManager.personalize(relevant))
+            } else {
+                tasteManager.personalize(fresh)
+            }
+            playlistQueue.addAll(added)
+            autoIds.addAll(added.map { it.id })
+        }
+        if (added.isNotEmpty()) publishQueue()
+        return added.size
+    }
+
+    fun playTrack(track: Track, newQueue: List<Track> = emptyList(), startPositionMs: Long = 0L, fromAutoAdvance: Boolean = false) {
         // Tanpa internet hanya lagu yang sudah diunduh yang bisa diputar.
         if (!offline.isDownloaded(track.id) && !network.isOnline()) {
             val st = id.nexrify.music.i18n.currentStrings()
@@ -1092,6 +1286,23 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
         playJob?.cancel()
         restoredPending = false
+        // Antrean baru dari sumber lain (playlist, favorit, Putar Nanti): konteks pencarian lama tidak berlaku lagi.
+        // Pemutaran dari hasil pencarian memakai daftar antrean yang sama, jadi konteksnya tidak ikut terhapus.
+        if (newQueue.isNotEmpty() && newQueue !== playlistQueue) {
+            playbackContext = null
+            resetQueueBookkeeping()
+        }
+        playedFromAuto = fromAutoAdvance
+        _playFailure.value = null
+        // Riwayat untuk tombol Sebelumnya (terutama saat acak): catat lagu yang ditinggalkan, kecuali sedang mundur.
+        _currentTrack.value?.id?.let { prev ->
+            if (!suppressHistory && prev != track.id && playHistory.peekLast() != prev) {
+                playHistory.addLast(prev)
+                while (playHistory.size > 200) playHistory.pollFirst()
+            }
+        }
+        suppressHistory = false
+        shufflePlayed.add(track.id)
         val gen = ++playGen
         resolvingTrack = true
         streamRetries = 0
@@ -1133,28 +1344,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             publishQueue()
             saveSnapshot()
 
-            // Automix Radio: If queue is small (<= 2 tracks, e.g. played from search), fetch 50 radio tracks!
-            if (playlistQueue.size <= 2 && network.isOnline()) {
-                launch(Dispatchers.IO) {
-                    try {
-                        val radioTracks = repository.getRadioTracks(track.id)
-                        // Lagu sudah ganti selagi radio dimuat: jangan tempelkan radio lagu lama ke antrian baru.
-                        if (radioTracks.isNotEmpty() && _currentTrack.value?.id == track.id) {
-                            synchronized(playlistQueue) {
-                                val existingIds = playlistQueue.map { it.id }.toSet()
-                                playlistQueue.addAll(tasteManager.personalize(radioTracks).filter { it.id !in existingIds })
-                            }
-                            publishQueue()
-                            val second = synchronized(playlistQueue) { playlistQueue.getOrNull(1) }
-                            if (second != null) {
-                                repository.getAudioStreamUrl(second.url, settingsManager.audioQuality.value)
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.d("NexrifyVM", "Automix radio fetch: ${e.message}")
-                    }
-                }
-            }
+            // Antrean pendek (diputar tunggal): isi autoplay sesuai konteks.
+            if (playlistQueue.size <= 2) topUpAutoplay(track)
 
                 // Lirik + terjemahan dimuat di latar belakang supaya lagu langsung bisa diputar.
                 loadLyrics(track, forceRefresh = false)
@@ -1218,11 +1409,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 _isLoadingTrack.value = false
                 Log.e("NexrifyMusicViewModel", "Failed to resolve stream URL for ${track.title}")
-                // Auto skip to next available song if this track cannot be resolved!
                 if (gen == playGen) resolvingTrack = false
-                if (playlistQueue.isNotEmpty() && currentIndex + 1 < playlistQueue.size) {
-                    skipNext()
-                }
+                if (gen == playGen) reportUnplayable(track)
             }
           } finally {
             if (gen == playGen) resolvingTrack = false
@@ -1236,6 +1424,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             resumeRestored()
             return
         }
+        // Lagu terakhir gagal diputar: tombol putar berarti "coba lagi lagu ini", bukan memutar sisa lagu lama di pemutar.
+        _playFailure.value?.let { failed ->
+            _playFailure.value = null
+            forceNetworkOnce = null
+            repository.invalidateStream(failed.url)
+            playTrack(failed)
+            return
+        }
+        // Lagu baru masih disiapkan: pemutar masih memegang lagu lama, jangan dihidupkan.
+        if (resolvingTrack) return
         mediaController?.let { controller ->
             if (controller.isPlaying) {
                 controller.pause()
@@ -1276,6 +1474,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             resumeRestored(target)
             return
         }
+        // Lagu baru masih disiapkan: seek akan jatuh ke lagu lama.
+        if (resolvingTrack) return
         _playbackPosition.value = target
         lastSeekTimestamp = System.currentTimeMillis()
         isSeeking = true
@@ -1289,28 +1489,32 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun getPositionMs(): Long = _playbackPosition.value
 
-    fun skipNext() {
+    fun skipNext(fromAuto: Boolean = false) {
         if (mubarBlocked()) return
         if (playlistQueue.isEmpty()) return
         val current = _currentTrack.value
-        if (current != null && trackStartTime > 0L) {
+        if (!fromAuto && current != null && trackStartTime > 0L) {
             val playedSec = (System.currentTimeMillis() - trackStartTime) / 1000L
             // Putaran lagu sudah dicatat saat pemutaran dimulai (onIsPlayingChanged); di sini cukup catat skip.
             if (playedSec in 1..14) {
                 tasteManager.recordTrackSkipped(current)
             }
         }
-        if (_repeatMode.value == Player.REPEAT_MODE_ONE) {
-            _currentTrack.value?.let { playTrack(it) }
+        if (_repeatMode.value == Player.REPEAT_MODE_ONE && fromAuto) {
+            _currentTrack.value?.let { playTrack(it, fromAutoAdvance = true) }
             return
         }
         val nextIndex = if (!network.isOnline()) {
             nextOfflineIndex()
         } else if (_isShuffle.value) {
-            // Acak tapi jangan memilih lagu yang sedang diputar.
+            // Acak tanpa mengubah antrean asli dan tanpa mengulang lagu yang sudah keluar di putaran ini.
             val others = (0 until playlistQueue.size).filter { it != currentIndex }
-            if (others.isNotEmpty()) others.random()
-            else if (_repeatMode.value == Player.REPEAT_MODE_ALL) 0 else -1
+            val fresh = others.filter { playlistQueue.getOrNull(it)?.id !in shufflePlayed }
+            when {
+                fresh.isNotEmpty() -> fresh.random()
+                others.isNotEmpty() && _repeatMode.value == Player.REPEAT_MODE_ALL -> { shufflePlayed.clear(); others.random() }
+                else -> -1
+            }
         } else if (currentIndex + 1 < playlistQueue.size) {
             currentIndex + 1
         } else if (_repeatMode.value == Player.REPEAT_MODE_ALL) {
@@ -1321,25 +1525,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
         if (nextIndex in 0 until playlistQueue.size) {
             currentIndex = nextIndex
-            playTrack(playlistQueue[nextIndex])
-
-            // When nearing the end of the queue, auto-replenish with more radio tracks!
-            if (playlistQueue.size - nextIndex <= 3 && playlistQueue.isNotEmpty() && network.isOnline()) {
-                val seed = playlistQueue[nextIndex]
-                viewModelScope.launch(Dispatchers.IO) {
-                    try {
-                        val freshRadio = repository.getRadioTracks(seed.id)
-                        if (_currentTrack.value?.id == seed.id) {
-                            synchronized(playlistQueue) {
-                                val existingIds = playlistQueue.map { it.id }.toSet()
-                                playlistQueue.addAll(tasteManager.personalize(freshRadio).filter { it.id !in existingIds })
-                            }
-                            publishQueue()
-                        }
-                    } catch (_: Exception) {}
-                }
-            }
+            val target = playlistQueue[nextIndex]
+            playTrack(target, fromAutoAdvance = fromAuto)
+            // Hampir habis: isi autoplay sesuai konteks (bukan radio dari lagu terakhir saja, supaya genre tidak melenceng).
+            if (playlistQueue.size - nextIndex <= 3 && playlistQueue.isNotEmpty()) topUpAutoplay(target)
         } else {
+            // Antrean habis. Kalau masih ada koneksi, coba isi autoplay sekali lagi sebelum berhenti.
+            if (network.isOnline() && current != null && _repeatMode.value != Player.REPEAT_MODE_ALL) {
+                topUpAutoplay(current)
+            }
             _isPlaying.value = false
             mediaController?.pause()
         }
@@ -1350,6 +1544,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         if (playlistQueue.isEmpty()) return
         val prevIndex = if (!network.isOnline()) {
             prevOfflineIndex()
+        } else if (_isShuffle.value) {
+            // Saat acak, "sebelumnya" = lagu yang benar-benar diputar sebelumnya, bukan tetangga di antrean.
+            var found = -1
+            while (playHistory.isNotEmpty() && found < 0) {
+                val id = playHistory.pollLast() ?: break
+                val idx = synchronized(playlistQueue) { playlistQueue.indexOfFirst { it.id == id } }
+                if (idx >= 0 && idx != currentIndex) found = idx
+            }
+            found
         } else if (currentIndex - 1 >= 0) {
             currentIndex - 1
         } else {
@@ -1357,6 +1560,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (prevIndex < 0) return
         currentIndex = prevIndex
+        suppressHistory = true
         playTrack(playlistQueue[prevIndex])
     }
 
@@ -1535,6 +1739,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun resetSession() {
         playJob?.cancel()
+        playbackContext = null
+        resetQueueBookkeeping()
+        _playFailure.value = null
+        resultsQuery = ""
         sleepJob?.cancel()
         sleepEndOfTrackId = null
         _sleepRemainingSec.value = null
