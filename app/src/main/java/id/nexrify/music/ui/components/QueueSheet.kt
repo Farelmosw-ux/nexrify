@@ -60,7 +60,7 @@ fun QueueSheet(
     val currentIndex by viewModel.queueIndex.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         dragHandle = {
