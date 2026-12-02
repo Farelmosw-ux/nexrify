@@ -71,13 +71,16 @@ fun NexLoading(
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            modifier = Modifier.size(if (compact) 64.dp else 92.dp),
+            modifier = Modifier
+                .size(if (compact) 72.dp else 104.dp)
+                .nexGlass(androidx.compose.foundation.shape.CircleShape, GlassLevel.Regular, tint = colors.accent, floating = !compact)
+                .padding(if (compact) 6.dp else 8.dp),
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(
                 modifier = Modifier.fillMaxSize(),
-                color = colors.textPrimary,
-                trackColor = colors.border,
+                color = colors.accent,
+                trackColor = colors.textPrimary.copy(alpha = 0.10f),
                 strokeWidth = 3.dp
             )
             Text(
@@ -95,8 +98,8 @@ fun NexLoading(
                 .width(if (compact) 140.dp else 190.dp)
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp)),
-            color = colors.textPrimary,
-            trackColor = colors.border
+            color = colors.accent,
+            trackColor = colors.textPrimary.copy(alpha = 0.10f)
         )
         Spacer(Modifier.height(10.dp))
         Text(
