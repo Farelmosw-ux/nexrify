@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.nexrify.music.data.model.Track
 import id.nexrify.music.i18n.S
+import id.nexrify.music.ui.components.GlassLevel
+import id.nexrify.music.ui.components.nexGlass
 import id.nexrify.music.ui.components.AddToPlaylistDialog
 import id.nexrify.music.ui.components.NexLoadingFill
 import id.nexrify.music.ui.components.PullToRefreshBox
@@ -109,7 +111,14 @@ fun SearchPageScreen(
     val favorites by viewModel.favorites.collectAsState()
     val favoriteIds by remember(favorites) { derivedStateOf { favorites.mapTo(HashSet()) { it.id } } }
 
+    val searchFilter by viewModel.searchFilter.collectAsState()
+
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { viewModel.resetSearchFilter() }
+    }
+
     LaunchedEffect(Unit) {
+        viewModel.resetSearchFilter()
         if (initialQuery.isNotBlank()) {
             viewModel.search(initialQuery)
         } else {
@@ -129,7 +138,7 @@ fun SearchPageScreen(
     PullToRefreshBox(
         refreshing = isSearching,
         onRefresh = { val q = submittedQuery.ifBlank { query.trim() }; if (q.isNotBlank()) viewModel.search(q, forceRefresh = true) },
-        modifier = modifier.fillMaxSize().background(colors.background)
+        modifier = modifier.fillMaxSize()
     ) {
     Column(
         modifier = Modifier
@@ -170,18 +179,17 @@ fun SearchPageScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { runSearch(query) }),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = colors.card,
-                    unfocusedContainerColor = colors.card,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     focusedTextColor = colors.textPrimary,
                     unfocusedTextColor = colors.textPrimary,
-                    cursorColor = colors.textPrimary
+                    cursorColor = colors.accent
                 ),
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                    .nexGlass(RoundedCornerShape(28.dp), GlassLevel.Regular)
                     .focusRequester(focusRequester)
             )
             Spacer(Modifier.width(8.dp))
@@ -190,6 +198,25 @@ fun SearchPageScreen(
         Spacer(Modifier.height(8.dp))
 
         if (query.isNotBlank()) {
+            // Filter jenis hasil: kapsul kaca, pilihan aktif menyala dengan aksen.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("All" to S.filterAll, "Songs" to S.filterSongs, "Videos" to S.filterVideos).forEach { (key, label) ->
+                    val sel = searchFilter == key
+                    Box(
+                        modifier = Modifier
+                            .nexGlass(RoundedCornerShape(20.dp), if (sel) GlassLevel.Thick else GlassLevel.Thin, tint = if (sel) colors.accent else Color.Unspecified)
+                            .clickable { viewModel.setSearchFilter(key, submittedQuery.ifBlank { query.trim() }) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(label, color = if (sel) colors.accent else colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             // Mengetik: saran di atas, hasil lagu langsung di bawahnya (tanpa harus tekan enter).
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(suggestions) { suggestion ->
@@ -225,7 +252,7 @@ fun SearchPageScreen(
                         onClick = {
                             viewModel.rememberSearch(query)
                             focusManager.clearFocus()
-                            viewModel.playTrackFromSearch(track)
+                            viewModel.playFromSearchResults(track)
                         },
                         onFavoriteClick = { viewModel.toggleFavorite(track) },
                         onMoreClick = { trackForPlaylist = track }
@@ -234,8 +261,7 @@ fun SearchPageScreen(
                 if (otherVersions.isNotEmpty()) {
                     item(key = "others_toggle") {
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
-                                .background(colors.card).border(1.dp, colors.border, RoundedCornerShape(16.dp))
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).nexGlass(RoundedCornerShape(16.dp), GlassLevel.Thin)
                                 .clickable { showOthers = !showOthers }.padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -255,7 +281,7 @@ fun SearchPageScreen(
                                 onClick = {
                                     viewModel.rememberSearch(query)
                                     focusManager.clearFocus()
-                                    viewModel.playTrackFromSearch(track)
+                                    viewModel.playFromSearchResults(track)
                                 },
                                 onFavoriteClick = { viewModel.toggleFavorite(track) },
                                 onMoreClick = { trackForPlaylist = track }
