@@ -485,7 +485,7 @@ fun MubarSheet(viewModel: MusicViewModel, onDismiss: () -> Unit) {
                     busy = false
                 }
             })
-            return@ModalBottomSheet
+            return@NexModalSheet
         }
 
         val isHost = r.hostUid == myUid
