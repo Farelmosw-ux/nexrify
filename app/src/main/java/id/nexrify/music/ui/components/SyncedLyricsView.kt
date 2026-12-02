@@ -77,9 +77,8 @@ fun SyncedLyricsView(
     }
 
     val colors = NexrifyAppTheme.colors
-    val isV2 = NexrifyAppTheme.isV2
 
-    // Pastikan kontras kartu lirik selalu solid & terbaca jelas pada Tema V1, V2, maupun tema aksen
+    // Pastikan kontras kartu lirik selalu solid dan terbaca jelas
     val cardSurface = if (colors.isDark) {
         colors.surface.copy(alpha = 0.94f)
     } else {
@@ -87,7 +86,7 @@ fun SyncedLyricsView(
     }
     val cardBorderBrush = Brush.verticalGradient(
         listOf(
-            colors.accent.copy(alpha = if (isV2) 0.42f else 0.25f),
+            colors.accent.copy(alpha = 0.32f),
             colors.border.copy(alpha = 0.85f)
         )
     )
