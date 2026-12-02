@@ -59,17 +59,17 @@ fun TrackItem(
     modifier: Modifier = Modifier
 ) {
     val colors = NexrifyAppTheme.colors
-    val isV2 = NexrifyAppTheme.isV2
-    val rowShape = RoundedCornerShape(if (isV2) 20.dp else 12.dp)
-    val thumbShape = RoundedCornerShape(if (isV2) 15.dp else 8.dp)
+    val rowShape = RoundedCornerShape(18.dp)
+    val thumbShape = RoundedCornerShape(12.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .then(if (isV2) Modifier.padding(horizontal = 8.dp, vertical = 2.dp) else Modifier)
-            .clip(rowShape)
-            .background(if (isPlaying) colors.card else Color.Transparent)
-            .then(if (isV2 && isPlaying) Modifier.border(1.dp, colors.accent.copy(alpha = 0.55f), rowShape) else Modifier)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .then(
+                if (isPlaying) Modifier.nexGlass(rowShape, GlassLevel.Thin, tint = colors.accent)
+                else Modifier.clip(rowShape)
+            )
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -117,26 +117,6 @@ fun TrackItem(
         Column(
             modifier = Modifier.weight(1f)
         ) {
-            if (isV2) {
-                // V2: artis di atas (kecil, huruf besar), judul di bawahnya.
-                Text(
-                    text = (track.artist + if (track.durationSeconds > 0) "  ·  " + track.formattedDuration else "").uppercase(),
-                    style = Typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.accentAlt,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = track.title,
-                    style = Typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            } else {
                 Text(
                     text = track.title,
                     style = Typography.titleMedium,
@@ -154,19 +134,16 @@ fun TrackItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        if (!isV2) {
-            Text(
-                text = track.formattedDuration,
-                style = Typography.labelSmall,
-                color = colors.textSecondary,
-                modifier = Modifier.padding(end = 4.dp)
-            )
-        }
+        Text(
+            text = track.formattedDuration,
+            style = Typography.labelSmall,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(end = 4.dp)
+        )
 
         Box(
             modifier = Modifier
@@ -182,7 +159,7 @@ fun TrackItem(
             Icon(
                 imageVector = if (track.isFavorite) NexIcons.Favorite else NexIcons.FavoriteBorder,
                 contentDescription = S.cd("Favorite"),
-                tint = if (track.isFavorite) (if (isV2) colors.accent else colors.textPrimary) else colors.textMuted,
+                tint = if (track.isFavorite) colors.accent else colors.textMuted,
                 modifier = Modifier.size(22.dp)
             )
         }
