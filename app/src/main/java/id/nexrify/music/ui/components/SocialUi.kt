@@ -174,8 +174,7 @@ private fun compactCount(n: Int): String = when {
 fun FollowStatsRow(profile: ChatProfile, onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     val colors = NexrifyAppTheme.colors
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.card)
-            .border(1.dp, colors.border, RoundedCornerShape(16.dp)),
+        modifier.fillMaxWidth().nexGlass(RoundedCornerShape(16.dp), GlassLevel.Thin),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatCell(compactCount(profile.followers), S.socialFollowers, Modifier.weight(1f)) { onOpen("followers") }
@@ -292,7 +291,7 @@ fun FollowListSheet(username: String, startKind: String, onDismiss: () -> Unit, 
 
     LaunchedEffect(kind) { load(true) }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
