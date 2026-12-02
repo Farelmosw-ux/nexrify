@@ -65,9 +65,7 @@ fun MemberAgeChip(joined: Long, modifier: Modifier = Modifier, compact: Boolean 
     val days = calendarDaysBetween(joined, now)
     val tier = tierFor(days)
     val shape = RoundedCornerShape(10.dp)
-    val bg = if (NexrifyAppTheme.isV2)
-        Modifier.background(Brush.horizontalGradient(listOf(tier.color.copy(alpha = 0.26f), tier.color.copy(alpha = 0.08f))), shape)
-    else Modifier.background(tier.color.copy(alpha = 0.14f), shape)
+    val bg = Modifier.background(Brush.horizontalGradient(listOf(tier.color.copy(alpha = 0.26f), tier.color.copy(alpha = 0.08f))), shape)
     Row(
         modifier = modifier
             .clip(shape)
