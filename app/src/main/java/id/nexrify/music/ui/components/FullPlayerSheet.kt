@@ -93,7 +93,6 @@ fun FullPlayerSheet(
     var isCuttingBg by remember { mutableStateOf(false) }
 
     val colors = NexrifyAppTheme.colors
-    val isV2 = NexrifyAppTheme.isV2
     val isEn = S.english
 
     // Load cover bitmap untuk poster live
@@ -143,9 +142,7 @@ fun FullPlayerSheet(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.52f))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+                    .nexGlass(RoundedCornerShape(50), GlassLevel.Thick)
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -161,17 +158,18 @@ fun FullPlayerSheet(
         }
     }
 
+    Box(modifier = modifier.fillMaxSize().background(colors.background)) {
+    NexAmbientBackdrop()
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
             .verticalScroll(scrollState)
     ) {
         // -------------------------------------------------------------
         // BAGIAN ATAS: sampul persegi rapi (Normal) atau poster live (Poster)
         // -------------------------------------------------------------
         if (visualMode == PlayerVisualMode.NORMAL) {
-            val artShape = RoundedCornerShape(if (isV2) 36.dp else 28.dp)
+            val artShape = RoundedCornerShape(34.dp)
             Box(modifier = Modifier.fillMaxWidth()) {
                 // Latar blur dari sampul yang sama, memudar ke warna latar
                 AsyncImage(
@@ -204,9 +202,10 @@ fun FullPlayerSheet(
                             .fillMaxWidth()
                             .padding(horizontal = 36.dp)
                             .aspectRatio(1f)
-                            .shadow(24.dp, artShape, clip = false)
+                            .shadow(28.dp, artShape, clip = false, ambientColor = colors.accent.copy(alpha = 0.35f), spotColor = colors.accent.copy(alpha = 0.45f))
                             .clip(artShape)
                             .background(colors.card)
+                            .border(0.75.dp, Color.White.copy(alpha = 0.28f), artShape)
                     ) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
@@ -412,9 +411,16 @@ fun FullPlayerSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nexGlass(RoundedCornerShape(32.dp), GlassLevel.Regular, floating = true)
+                    .glassTouchLight()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
             PlayerScrubber(viewModel = viewModel, track = track)
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Transport: acak, sebelumnya, putar/jeda, berikutnya, ulang
             Row(
@@ -426,7 +432,7 @@ fun FullPlayerSheet(
                     Icon(
                         imageVector = NexIcons.Shuffle,
                         contentDescription = S.cd("Shuffle"),
-                        tint = if (isShuffle) colors.textPrimary else colors.textSecondary.copy(alpha = 0.4f),
+                        tint = if (isShuffle) colors.accent else colors.textSecondary.copy(alpha = 0.5f),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -443,11 +449,9 @@ fun FullPlayerSheet(
                 Box(
                     modifier = Modifier
                         .size(72.dp)
+                        .shadow(16.dp, CircleShape, clip = false, ambientColor = colors.accent.copy(alpha = 0.5f), spotColor = colors.accent.copy(alpha = 0.6f))
                         .clip(CircleShape)
-                        .then(
-                            if (isV2) Modifier.background(Brush.linearGradient(listOf(colors.accent, colors.accentAlt)))
-                            else Modifier.background(colors.textPrimary)
-                        ),
+                        .background(Brush.linearGradient(listOf(colors.accent, colors.accentAlt))),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isLoading) {
@@ -475,9 +479,10 @@ fun FullPlayerSheet(
 
                 IconButton(onClick = onRepeatClick, modifier = Modifier.size(44.dp)) {
                     val icon = if (repeatMode == Player.REPEAT_MODE_ONE) NexIcons.RepeatOne else NexIcons.Repeat
-                    val tint = if (repeatMode != Player.REPEAT_MODE_OFF) colors.textPrimary else colors.textSecondary.copy(alpha = 0.4f)
+                    val tint = if (repeatMode != Player.REPEAT_MODE_OFF) colors.accent else colors.textSecondary.copy(alpha = 0.5f)
                     Icon(imageVector = icon, contentDescription = S.cd("Repeat"), tint = tint, modifier = Modifier.size(22.dp))
                 }
+            }
             }
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -485,9 +490,7 @@ fun FullPlayerSheet(
             // Pemilih output audio (speaker / headset / Bluetooth)
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(20.dp))
+                    .nexGlass(RoundedCornerShape(20.dp), GlassLevel.Thin)
                     .clickable { viewModel.openAudioOutputSettings() }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -555,9 +558,7 @@ fun FullPlayerSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 28.dp)
-                .clip(commentShape)
-                .background(colors.card)
-                .border(1.dp, colors.border, commentShape)
+                .nexGlass(commentShape, GlassLevel.Thin)
                 .clickable { showSongComments = true }
                 .padding(vertical = 14.dp),
             horizontalArrangement = Arrangement.Center,
@@ -567,6 +568,7 @@ fun FullPlayerSheet(
             Spacer(Modifier.width(8.dp))
             Text(S.songComments, style = Typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
         }
+    }
     }
 
     if (showAddToPlaylist) {
@@ -591,9 +593,8 @@ private fun PlayerRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVec
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.45f))
+            .size(40.dp)
+            .nexGlass(CircleShape, GlassLevel.Thick)
     ) {
         Icon(imageVector = icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size(iconSize))
     }
