@@ -198,8 +198,7 @@ private fun FormField(
         Text(label, fontSize = 11.sp, color = colors.textMuted, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card)
-                .border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (leading != null) {
@@ -343,7 +342,7 @@ fun TitlePickerSheet(profile: ChatProfile, onDismiss: () -> Unit, onSaved: (Chat
     val selected = remember { mutableStateListOf<String>().also { l -> l.addAll(profile.titles.map { it.code }) } }
     var busy by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -457,7 +456,7 @@ fun CreatorApplySheet(profile: ChatProfile, onDismiss: () -> Unit, onDone: (Chat
     var agree by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -474,8 +473,7 @@ fun CreatorApplySheet(profile: ChatProfile, onDismiss: () -> Unit, onDone: (Chat
             if (status == "pending" || status == "approved") {
                 Spacer(Modifier.height(8.dp))
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.card)
-                        .border(1.dp, colors.border, RoundedCornerShape(16.dp)).padding(16.dp)
+                    Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(16.dp), GlassLevel.Thin).padding(16.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (status == "approved") NexIcons.Verified else NexIcons.Timer, null, tint = colors.textPrimary, modifier = Modifier.size(22.dp))
@@ -498,8 +496,7 @@ fun CreatorApplySheet(profile: ChatProfile, onDismiss: () -> Unit, onDone: (Chat
             if (status == "rejected") {
                 Spacer(Modifier.height(6.dp))
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card)
-                        .border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(12.dp)
+                    Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(12.dp)
                 ) {
                     Text(S.creatorStatusRejected, fontWeight = FontWeight.Bold, color = colors.textPrimary, fontSize = 13.sp)
                     Spacer(Modifier.height(2.dp))
