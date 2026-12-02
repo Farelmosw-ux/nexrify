@@ -63,7 +63,7 @@ fun matchesText(query: String, vararg fields: String): Boolean {
     return tokens.all { hay.contains(it) }
 }
 
-/** Kotak pencarian untuk Lagu disukai, Playlist, dan Offline. Bentuknya ikut tema (V2 lebih bulat dengan aksen). */
+/** Kotak pencarian untuk Lagu disukai, Playlist, dan Offline. Berbahan kaca tipis dan menyala aksen saat fokus. */
 @Composable
 fun LibrarySearchField(
     value: String,
@@ -72,20 +72,19 @@ fun LibrarySearchField(
     modifier: Modifier = Modifier
 ) {
     val colors = NexrifyAppTheme.colors
-    val isV2 = NexrifyAppTheme.isV2
     val focus = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(if (isV2) 26.dp else 14.dp)
+    val shape = RoundedCornerShape(26.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (isV2) 50.dp else 46.dp)
+            .height(50.dp)
             .clip(shape)
-            .background(colors.card)
+            .nexGlass(shape, GlassLevel.Thin, tint = if (focused) colors.accent else androidx.compose.ui.graphics.Color.Unspecified)
             .border(
-                width = if (isV2 && focused) 1.5.dp else 1.dp,
-                color = if (isV2 && focused) colors.accent else colors.border,
+                width = if (focused) 1.2.dp else 0.dp,
+                color = if (focused) colors.accent.copy(alpha = 0.8f) else androidx.compose.ui.graphics.Color.Transparent,
                 shape = shape
             )
             .padding(horizontal = 14.dp),
@@ -94,7 +93,7 @@ fun LibrarySearchField(
         Icon(
             imageVector = NexIcons.Search,
             contentDescription = null,
-            tint = if (isV2 && focused) colors.accent else colors.textMuted,
+            tint = if (focused) colors.accent else colors.textMuted,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(10.dp))
