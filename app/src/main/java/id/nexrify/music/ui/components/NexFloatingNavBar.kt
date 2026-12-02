@@ -8,6 +8,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -30,15 +31,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.nexrify.music.ui.theme.NexrifyAppTheme
+import kotlin.math.abs
 
 data class NavTabItem(
     val route: String,
@@ -52,10 +54,10 @@ fun NexFloatingNavBar(
     items: List<NavTabItem>,
     currentRoute: String,
     onNavigate: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSwipe: ((Int) -> Unit)? = null
 ) {
     val colors = NexrifyAppTheme.colors
-    val isV2 = NexrifyAppTheme.isV2
 
     Box(
         modifier = modifier
@@ -67,46 +69,20 @@ fun NexFloatingNavBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .shadow(
-                    elevation = 24.dp,
-                    shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.65f),
-                    spotColor = Color.Black.copy(alpha = 0.8f)
-                )
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = if (colors.isDark) {
-                            listOf(
-                                Color(0xFF1A1C23).copy(alpha = 0.94f),
-                                Color(0xFF0E1014).copy(alpha = 0.98f)
-                            )
-                        } else {
-                            listOf(
-                                Color.White.copy(alpha = 0.96f),
-                                Color(0xFFF1F3F7).copy(alpha = 0.98f)
-                            )
-                        }
+                .height(66.dp)
+                .nexGlass(CircleShape, GlassLevel.Thick, floating = true)
+                .glassTouchLight()
+                .pointerInput(items.size) {
+                    var drag = 0f
+                    detectHorizontalDragGestures(
+                        onHorizontalDrag = { _, amount -> drag += amount },
+                        onDragEnd = {
+                            if (abs(drag) > 55f) onSwipe?.invoke(if (drag < 0f) 1 else -1)
+                            drag = 0f
+                        },
+                        onDragCancel = { drag = 0f }
                     )
-                )
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = if (colors.isDark) {
-                            listOf(
-                                Color.White.copy(alpha = 0.22f),
-                                Color.White.copy(alpha = 0.05f)
-                            )
-                        } else {
-                            listOf(
-                                Color.Black.copy(alpha = 0.12f),
-                                Color.Black.copy(alpha = 0.04f)
-                            )
-                        }
-                    ),
-                    shape = CircleShape
-                )
+                }
                 .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -130,30 +106,18 @@ fun NexFloatingNavBar(
                     label = "navPillWidth"
                 )
                 val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) colors.background else colors.textMuted,
+                    targetValue = if (isSelected) colors.textPrimary else colors.textMuted,
                     label = "navContentColor"
                 )
-
-                val activeBrush = if (isV2) {
-                    Brush.horizontalGradient(listOf(colors.accent, colors.accentAlt))
-                } else {
-                    Brush.horizontalGradient(
-                        listOf(
-                            colors.textPrimary,
-                            colors.textPrimary.copy(alpha = 0.88f)
-                        )
-                    )
-                }
 
                 Box(
                     modifier = Modifier
                         .scale(scale)
-                        .height(48.dp)
+                        .height(50.dp)
                         .width(pillWidth)
-                        .clip(CircleShape)
-                        .background(
-                            if (isSelected) activeBrush
-                            else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                        .then(
+                            if (isSelected) Modifier.nexGlass(CircleShape, GlassLevel.Regular, tint = colors.accent)
+                            else Modifier.clip(CircleShape)
                         )
                         .clickable(
                             interactionSource = interactionSource,
@@ -169,7 +133,7 @@ fun NexFloatingNavBar(
                         Icon(
                             imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
                             contentDescription = item.label,
-                            tint = contentColor,
+                            tint = if (isSelected) colors.accent else contentColor,
                             modifier = Modifier.size(21.dp)
                         )
                         if (isSelected) {
