@@ -29,11 +29,87 @@ class PlaylistManager private constructor(context: Context) {
     private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
     val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
+    private val _watchLater = MutableStateFlow<List<Track>>(emptyList())
+    /** Daftar "Putar Nanti": lagu yang disimpan untuk didengar kemudian. Terbaru di atas. */
+    val watchLaterTracks: StateFlow<List<Track>> = _watchLater.asStateFlow()
+
     init {
         loadPlaylists()
+        loadWatchLater()
     }
 
-    fun reload() = loadPlaylists()
+    fun reload() {
+        loadPlaylists()
+        loadWatchLater()
+    }
+
+    private fun loadWatchLater() {
+        val raw = prefs.getString(KEY_WATCH_LATER, null)
+        if (raw == null) {
+            _watchLater.value = emptyList()
+            return
+        }
+        try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<Track>()
+            for (i in 0 until arr.length()) {
+                val t = arr.optJSONObject(i) ?: continue
+                val id = t.optString("id")
+                if (id.isBlank()) continue
+                list.add(
+                    Track(
+                        id = id,
+                        url = t.optString("url"),
+                        title = t.optString("title"),
+                        artist = t.optString("artist"),
+                        thumbnailUrl = t.optString("thumbnailUrl"),
+                        durationSeconds = t.optLong("durationSeconds", 0L)
+                    )
+                )
+            }
+            _watchLater.value = list
+        } catch (_: Exception) {
+            _watchLater.value = emptyList()
+        }
+    }
+
+    private fun saveWatchLater(list: List<Track>) {
+        _watchLater.value = list
+        val arr = JSONArray()
+        for (t in list) {
+            arr.put(JSONObject().apply {
+                put("id", t.id)
+                put("url", t.url)
+                put("title", t.title)
+                put("artist", t.artist)
+                put("thumbnailUrl", t.thumbnailUrl)
+                put("durationSeconds", t.durationSeconds)
+            })
+        }
+        prefs.edit().putString(KEY_WATCH_LATER, arr.toString()).apply()
+    }
+
+    fun isInWatchLater(trackId: String): Boolean = _watchLater.value.any { it.id == trackId }
+
+    /** Tambah ke Putar Nanti kalau belum ada, hapus kalau sudah ada. True = sekarang ada di daftar. */
+    @Synchronized
+    fun toggleWatchLater(track: Track): Boolean {
+        val current = _watchLater.value.toMutableList()
+        return if (current.any { it.id == track.id }) {
+            current.removeAll { it.id == track.id }
+            saveWatchLater(current)
+            false
+        } else {
+            current.add(0, track.copy(streamUrl = null))
+            saveWatchLater(current)
+            true
+        }
+    }
+
+    @Synchronized
+    fun removeFromWatchLater(trackId: String) {
+        saveWatchLater(_watchLater.value.filter { it.id != trackId })
+    }
 
     private fun loadPlaylists() {
         val raw = prefs.getString(KEY_PLAYLISTS, "[]") ?: "[]"
@@ -228,6 +304,7 @@ class PlaylistManager private constructor(context: Context) {
     companion object {
         private const val PREF_NAME = "nexrify_playlists"
         private const val KEY_PLAYLISTS = "playlist_data"
+        private const val KEY_WATCH_LATER = "watch_later_data"
 
         @Volatile
         private var INSTANCE: PlaylistManager? = null
