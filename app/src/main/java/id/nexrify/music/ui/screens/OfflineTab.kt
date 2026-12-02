@@ -1,5 +1,8 @@
 package id.nexrify.music.ui.screens
 
+import id.nexrify.music.ui.components.GlassLevel
+import id.nexrify.music.ui.components.nexGlass
+
 import id.nexrify.music.ui.components.NexConfirmDialog
 
 import androidx.compose.foundation.background
@@ -269,9 +272,7 @@ private fun DownloadRow(item: DownloadItem, onCancel: () -> Unit, onRetry: () ->
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.card)
-            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+            .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
