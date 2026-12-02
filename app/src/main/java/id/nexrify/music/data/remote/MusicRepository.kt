@@ -217,6 +217,18 @@ class MusicRepository {
         ranked
     }
 
+    /**
+     * Pencarian terfilter: [filter] "Songs" hanya lagu resmi YouTube Music, "Videos" hanya video. Hasil tetap diurutkan
+     * dengan penilai relevansi yang sama. Tidak mengarang hasil: kalau YouTube Music kosong, hasilnya memang kosong.
+     */
+    suspend fun searchTracksRankedFiltered(query: String, filter: String): RankedSearch = withContext(Dispatchers.IO) {
+        if (query.isBlank()) return@withContext RankedSearch(emptyList(), emptyList())
+        val isSongs = filter == "Songs"
+        val items = searchYouTubeMusic(query, if (isSongs) YTM_FILTER_SONGS else YTM_FILTER_VIDEOS)
+        val cands = items.mapIndexed { i, it -> Cand(it.track, if (isSongs) 1 else 2, i, it.views, it.topic) }
+        rankCandidates(query, cands)
+    }
+
     private fun norm(s: String): String =
         s.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
 
@@ -232,13 +244,19 @@ class MusicRepository {
 
     private fun rankCandidates(query: String, cands: List<Cand>): RankedSearch {
         val nq = norm(query)
+        // Maksud pencarian: "DJ Sad Indonesia" meminta genre, mood, dan bahasa, bukan satu judul. Untuk pencarian seperti ini
+        // remix/slowed bukan noise, relevansi terhadap maksud ikut menentukan urutan, dan versi lain tidak disembunyikan.
+        val ctx = id.nexrify.music.data.search.SearchContext.parse(query)
+        val descriptive = ctx.isDescriptive
+        val allowedNoise = id.nexrify.music.data.search.SearchContext.allowedNoiseFor(ctx) + "re-edit"
+        val queryTokens = nq.split(" ").filter { it.length >= 2 }
         val videoViews = cands.filter { it.src == 2 && it.views > 0 }
         for (c in cands) {
             val t = c.track
             val nt = titleBase(t.title)
             val na = norm(t.artist)
             var sc = when (c.src) {
-                0 -> 400.0
+                0 -> if (descriptive) 60.0 else 400.0
                 1 -> maxOf(20.0, 100.0 - c.pos * 6.0)
                 2 -> maxOf(10.0, 70.0 - c.pos * 5.0)
                 else -> 5.0
@@ -257,7 +275,19 @@ class MusicRepository {
                 if (nq == nt) sc += 30.0 else if (nq.contains(nt)) sc += 25.0
             }
             val hay = (t.title + " " + t.artist)
-            if (NOISE.any { (w, re) -> re.containsMatchIn(hay) && !nq.contains(w) }) sc -= 140.0
+            if (NOISE.any { (w, re) -> re.containsMatchIn(hay) && !nq.contains(w) && w !in allowedNoise }) sc -= 140.0
+            // Kecocokan kata kunci: urutan dari API saja tidak dipercaya, hasil harus memuat kata yang dicari.
+            if (queryTokens.isNotEmpty()) {
+                val hayN = norm(hay)
+                val cov = queryTokens.count { hayN.contains(it) }.toDouble() / queryTokens.size
+                sc += 40.0 * cov
+                if (cov == 0.0 && !descriptive) sc -= 40.0
+            }
+            if (descriptive) {
+                val rel = id.nexrify.music.data.search.SearchContext.relevance(ctx, t)
+                sc += 110.0 * rel
+                if (rel < 0.2) sc -= 50.0
+            }
             c.score = sc
         }
         // Buang duplikat id dan judul+artis, simpan skor tertinggi.
@@ -265,6 +295,10 @@ class MusicRepository {
         for (c in cands) { if (c.track.id.isBlank()) continue; val o = byId[c.track.id]; if (o == null || c.score > o.score) byId[c.track.id] = c }
         val byKey = LinkedHashMap<String, Cand>()
         for (c in byId.values) { val k = trackKey(c.track); val o = byKey[k]; if (o == null || c.score > o.score) byKey[k] = c }
+        if (descriptive) {
+            // Pencarian genre/mood: setiap versi adalah hasil yang sah, jangan dilipat ke daftar "lainnya".
+            return RankedSearch(byKey.values.sortedByDescending { it.score }.map { it.track }, emptyList())
+        }
         val groups = byKey.values.groupBy { titleBase(it.track.title).ifBlank { it.track.id } }
             .values.map { g -> g.sortedByDescending { it.score } }
             .sortedByDescending { it.first().score }
