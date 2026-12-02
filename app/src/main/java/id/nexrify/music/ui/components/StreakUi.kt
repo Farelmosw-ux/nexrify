@@ -133,8 +133,7 @@ fun StreakDialog(info: StreakInfo, onDismiss: () -> Unit) {
             Text(S.streakRules, color = colors.textMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(16.dp))
             Box(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(14.dp)).clickable(onClick = onDismiss).padding(vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).clickable(onClick = onDismiss).padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) { Text(S.close, color = colors.textPrimary, fontWeight = FontWeight.SemiBold) }
         }
