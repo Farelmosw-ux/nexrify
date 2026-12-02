@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -55,6 +56,9 @@ import id.nexrify.music.data.settings.AppLanguage
 import id.nexrify.music.data.settings.SettingsManager
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.components.NexConfirmDialog
+import id.nexrify.music.ui.components.GlassLevel
+import id.nexrify.music.ui.components.NexAmbientBackdrop
+import id.nexrify.music.ui.components.nexGlass
 import id.nexrify.music.ui.icons.NexIcons
 import id.nexrify.music.ui.theme.FredokaFontFamily
 import id.nexrify.music.ui.theme.NexrifyAppTheme
@@ -130,27 +134,28 @@ fun AuthScreen() {
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedTextColor = colors.textPrimary,
         unfocusedTextColor = colors.textPrimary,
-        focusedBorderColor = colors.textPrimary,
-        unfocusedBorderColor = colors.border,
+        focusedBorderColor = colors.accent,
+        unfocusedBorderColor = colors.textPrimary.copy(alpha = 0.16f),
         focusedLabelColor = colors.textSecondary,
         unfocusedLabelColor = colors.textMuted,
-        cursorColor = colors.textPrimary,
-        focusedContainerColor = colors.card,
-        unfocusedContainerColor = colors.card
+        cursorColor = colors.accent,
+        focusedContainerColor = colors.textPrimary.copy(alpha = 0.05f),
+        unfocusedContainerColor = colors.textPrimary.copy(alpha = 0.04f)
     )
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background).imePadding()) {
+        NexAmbientBackdrop()
         // Pilihan bahasa langsung di layar masuk
         Row(
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 18.dp, end = 18.dp)
-                .clip(RoundedCornerShape(12.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                .nexGlass(RoundedCornerShape(14.dp), GlassLevel.Regular)
         ) {
             listOf(AppLanguage.INDONESIAN to "ID", AppLanguage.ENGLISH to "EN").forEach { (lang, label) ->
                 val on = (lang == AppLanguage.ENGLISH) == S.english
                 Box(
                     modifier = Modifier.clickable { settings.setLanguage(lang) }
-                        .background(if (on) colors.accent else colors.card).padding(horizontal = 14.dp, vertical = 8.dp)
-                ) { Text(label, color = if (on) colors.background else colors.textSecondary, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                        .background(if (on) colors.accent.copy(alpha = 0.22f) else Color.Transparent).padding(horizontal = 14.dp, vertical = 8.dp)
+                ) { Text(label, color = if (on) colors.accent else colors.textSecondary, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
             }
         }
 
@@ -164,19 +169,25 @@ fun AuthScreen() {
             Text(S.authSubtitle, color = colors.textMuted, style = Typography.bodyMedium, textAlign = TextAlign.Center)
             Spacer(Modifier.height(28.dp))
 
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nexGlass(RoundedCornerShape(32.dp), GlassLevel.Regular, floating = true)
+                    .padding(18.dp)
+            ) {
             Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(4.dp),
+                modifier = Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(18.dp), GlassLevel.Thin).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(false to S.authLogin, true to S.authRegister).forEach { (isRegister, label) ->
                     Box(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
-                            .background(if (register == isRegister) colors.accent else colors.card)
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                            .background(if (register == isRegister) colors.accent.copy(alpha = 0.22f) else Color.Transparent)
                             .clickable(enabled = !busy) { register = isRegister; errorCode = null }
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = if (register == isRegister) colors.background else colors.textSecondary, fontWeight = FontWeight.Bold)
+                        Text(label, color = if (register == isRegister) colors.accent else colors.textSecondary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -230,7 +241,7 @@ fun AuthScreen() {
             Spacer(Modifier.height(22.dp))
             Button(
                 onClick = { submit() }, enabled = !busy,
-                modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.background, disabledContainerColor = colors.card, disabledContentColor = colors.textMuted)
             ) {
                 if (busy) {
@@ -240,6 +251,8 @@ fun AuthScreen() {
                 } else {
                     Text(if (register) S.authCreate else S.authLogin, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
+            }
+
             }
 
             Spacer(Modifier.height(18.dp))
