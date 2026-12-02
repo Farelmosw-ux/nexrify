@@ -52,14 +52,12 @@ fun NexDialogCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(28.dp))
+                .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thick, floating = true)
                 .padding(24.dp),
             horizontalAlignment = Alignment.Start
         ) {
             Box(
-                modifier = Modifier.size(52.dp).clip(CircleShape).background(colors.card).border(1.dp, if (danger) accent.copy(alpha = 0.4f) else colors.border, CircleShape),
+                modifier = Modifier.size(52.dp).nexGlass(CircleShape, GlassLevel.Regular, tint = accent),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, null, tint = accent, modifier = Modifier.size(24.dp))
@@ -91,13 +89,13 @@ fun NexConfirmDialog(
             OutlinedButton(
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f).height(50.dp),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)
+                shape = RoundedCornerShape(18.dp),
+                border = androidx.compose.foundation.BorderStroke(0.75.dp, colors.textPrimary.copy(alpha = 0.24f))
             ) { Text(S.cancel, color = colors.textSecondary, fontWeight = FontWeight.SemiBold) }
             Button(
                 onClick = onConfirm,
                 modifier = Modifier.weight(1f).height(50.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (danger) Color(0xFFFCA5A5) else colors.accent,
                     contentColor = if (danger) Color.Black else colors.background
