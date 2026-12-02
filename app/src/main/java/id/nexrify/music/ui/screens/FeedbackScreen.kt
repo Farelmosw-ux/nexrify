@@ -1,5 +1,10 @@
 package id.nexrify.music.ui.screens
 
+import id.nexrify.music.ui.components.GlassLevel
+import id.nexrify.music.ui.components.nexGlass
+
+import id.nexrify.music.ui.components.NexAlertDialog
+import id.nexrify.music.ui.components.NexModalSheet
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -193,7 +198,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
     }
     LaunchedEffect(Unit) { load() }
 
-    Box(Modifier.fillMaxSize().background(colors.background)) {
+    Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
@@ -298,7 +303,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
     }
     viewer?.let { (item, idx) -> MediaViewer(item, idx) { viewer = null } }
     confirmDelete?.let { item ->
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { confirmDelete = null },
             containerColor = colors.card,
             title = { Text(S.feedbackDelete, color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -495,7 +500,7 @@ private fun NewFeedbackSheet(onSent: (FeedbackItem) -> Unit, onDismiss: () -> Un
         }
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -524,7 +529,7 @@ private fun NewFeedbackSheet(onSent: (FeedbackItem) -> Unit, onDismiss: () -> Un
 
             attachments.forEachIndexed { idx, a ->
                 Row(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(18.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(18.dp)).padding(10.dp),
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).nexGlass(RoundedCornerShape(18.dp), GlassLevel.Thin).padding(10.dp),
                     verticalAlignment = Alignment.Top
                 ) {
                     Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp))) {
