@@ -84,7 +84,7 @@ fun ProfileMenuSheet(
         AvatarViewerDialog(user = viewerUser, onDismiss = { showAvatarViewer = false })
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         dragHandle = {
@@ -114,9 +114,7 @@ fun ProfileMenuSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(20.dp))
+                    .nexGlass(RoundedCornerShape(20.dp), GlassLevel.Thin)
                     .padding(16.dp)
             ) {
                 MyProfileCard(
@@ -150,9 +148,7 @@ fun ProfileMenuSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+                    .nexGlass(RoundedCornerShape(16.dp), GlassLevel.Thin)
                     .clickable {
                         if (account == null) onLoginClick() else onLogoutClick()
                         onDismiss()
@@ -261,7 +257,7 @@ fun ProfileMenuSheet(
         val uniqueArtists = liveUniqueArtists
         val topArtists = liveTopArtists
 
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { showStatsDialog = false },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -297,7 +293,7 @@ fun ProfileMenuSheet(
 
     // Recents Dialog
     if (showRecentsDialog) {
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { showRecentsDialog = false },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -453,9 +449,7 @@ fun ListeningStatsDiagram(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
                     .padding(12.dp)
             ) {
                 Text(
@@ -475,9 +469,7 @@ fun ListeningStatsDiagram(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
                     .padding(12.dp)
             ) {
                 Text(
@@ -517,9 +509,7 @@ fun ListeningStatsDiagram(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                    .nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin)
                     .padding(16.dp)
             ) {
                 Row(
