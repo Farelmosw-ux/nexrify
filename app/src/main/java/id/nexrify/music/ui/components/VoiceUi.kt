@@ -149,7 +149,7 @@ fun VoiceRecordBar(recorder: VoiceRecorder, sending: Boolean, onCancel: () -> Un
         ) { Icon(NexIcons.DeleteOutline, S.voiceCancel, tint = Color(0xFFE5484D), modifier = Modifier.size(22.dp)) }
         Spacer(Modifier.width(8.dp))
         Row(
-            Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(26.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(26.dp)).padding(horizontal = 16.dp),
+            Modifier.weight(1f).height(46.dp).nexGlass(RoundedCornerShape(26.dp), GlassLevel.Thin).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFE5484D).copy(alpha = pulse)))
