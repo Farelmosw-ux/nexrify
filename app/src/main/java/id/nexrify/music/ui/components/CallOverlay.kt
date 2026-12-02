@@ -179,7 +179,7 @@ fun CallOverlay() {
     }
     if (askPip) {
         val en = currentStrings().english
-        androidx.compose.material3.AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { askPip = false },
             title = { Text(if (en) "Allow picture-in-picture" else "Izinkan picture-in-picture") },
             text = { Text(if (en) "So the call keeps showing in a small window when you leave the app." else "Biar telepon tetap tampil di jendela kecil waktu kamu keluar dari aplikasi.") },
