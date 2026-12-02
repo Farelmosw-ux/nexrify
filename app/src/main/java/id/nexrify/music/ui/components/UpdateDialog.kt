@@ -86,9 +86,7 @@ fun UpdateDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 220.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                    .nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin)
             ) {
                 // Teks bisa ditekan lama untuk dipilih dan disalin.
                 androidx.compose.foundation.text.selection.SelectionContainer {
