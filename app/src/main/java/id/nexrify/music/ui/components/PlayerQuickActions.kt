@@ -286,7 +286,7 @@ private fun SleepTimerSheet(
     onDismiss: () -> Unit
 ) {
     val colors = NexrifyAppTheme.colors
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         dragHandle = { SheetHandle() }
@@ -367,7 +367,7 @@ private fun SpeedSheet(
     onDismiss: () -> Unit
 ) {
     val colors = NexrifyAppTheme.colors
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         dragHandle = { SheetHandle() }
