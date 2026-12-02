@@ -30,6 +30,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.nexrify.music.i18n.S
+import id.nexrify.music.ui.components.GlassLevel
+import id.nexrify.music.ui.components.glassTouchLight
+import id.nexrify.music.ui.components.nexGlass
+import androidx.compose.ui.graphics.Color
 import id.nexrify.music.ui.icons.NexIcons
 import id.nexrify.music.ui.theme.NexrifyAppTheme
 import id.nexrify.music.ui.theme.Typography
@@ -60,7 +64,6 @@ fun SearchScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
             .padding(top = 16.dp, start = 16.dp, end = 16.dp)
     ) {
         Text(
@@ -74,10 +77,9 @@ fun SearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.card)
-                .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                .height(56.dp)
+                .nexGlass(RoundedCornerShape(28.dp), GlassLevel.Regular)
+                .glassTouchLight()
                 .clickable { onOpenSearchPage("") }
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -113,13 +115,14 @@ fun SearchScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             items(BrowseCategories) { category ->
+                val tints = listOf(Color(0xFF8FD8FF), Color(0xFFA5B4FC), Color(0xFFC4A7FF), Color(0xFFF9A8D4), Color(0xFF86EFAC), Color(0xFFFCD34D))
+                val tint = tints[kotlin.math.abs(category.hashCode()) % tints.size]
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(2.25f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.card)
-                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                        .aspectRatio(2.0f)
+                        .nexGlass(RoundedCornerShape(22.dp), GlassLevel.Thin, tint = tint)
+                        .glassTouchLight()
                         .clickable { onOpenSearchPage(category) }
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     contentAlignment = Alignment.BottomStart
