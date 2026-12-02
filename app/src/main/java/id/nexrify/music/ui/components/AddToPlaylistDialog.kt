@@ -63,7 +63,7 @@ fun AddToPlaylistDialog(
     var showCreateDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         dragHandle = {
@@ -161,6 +161,22 @@ fun AddToPlaylistDialog(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            // Putar Nanti: simpan untuk didengar kemudian
+            val watchLater by viewModel.watchLaterTracks.collectAsState()
+            val inWatchLater = watchLater.any { it.id == track.id }
+            QueueActionTile(
+                icon = NexIcons.Timer,
+                text = if (inWatchLater) S.removeWatchLaterAction else S.watchLaterAction,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    val st = id.nexrify.music.i18n.currentStrings()
+                    val nowSaved = viewModel.toggleWatchLater(track)
+                    NexNotifier.success(if (nowSaved) st.toastWatchLaterAdded else st.toastWatchLaterRemoved, st.watchLaterNoteTitle)
+                }
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             // Suka / batal suka
             val favs by viewModel.favorites.collectAsState()
             val isLiked = favs.any { it.id == track.id }
@@ -214,9 +230,7 @@ fun AddToPlaylistDialog(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.card)
-                    .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                    .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
                     .clickable { showCreateDialog = true }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -352,7 +366,7 @@ fun AddToPlaylistDialog(
     }
 
     if (showCreateDialog) {
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { showCreateDialog = false },
             title = {
                 Text(
@@ -420,9 +434,7 @@ private fun QueueActionTile(
     val colors = NexrifyAppTheme.colors
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.card)
-            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+            .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
