@@ -1,5 +1,10 @@
 package id.nexrify.music.ui.screens
 
+import id.nexrify.music.ui.components.GlassLevel
+import id.nexrify.music.ui.components.nexGlass
+
+import id.nexrify.music.ui.components.NexAlertDialog
+import id.nexrify.music.ui.components.NexModalSheet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -154,7 +159,7 @@ fun DonateScreen(onBack: () -> Unit) {
     val cfg = home?.config
     val top = home?.top.orEmpty()
 
-    Column(Modifier.fillMaxSize().background(colors.background)) {
+    Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconCircle(NexIcons.ArrowBack, onBack)
             Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
@@ -212,7 +217,7 @@ fun DonateScreen(onBack: () -> Unit) {
             if (top.isEmpty()) {
                 item {
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(20.dp)).padding(22.dp),
+                        Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(20.dp), GlassLevel.Thin).padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(NexIcons.Crown, null, tint = colors.textMuted, modifier = Modifier.size(34.dp))
@@ -234,7 +239,7 @@ fun DonateScreen(onBack: () -> Unit) {
                     var on by remember(home?.titleOn) { mutableStateOf(home?.titleOn ?: true) }
                     Spacer(Modifier.height(6.dp))
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(20.dp)).padding(16.dp)
+                        Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(20.dp), GlassLevel.Thin).padding(16.dp)
                     ) {
                         Text(S.donateMyTitle.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textMuted)
                         Spacer(Modifier.height(8.dp))
@@ -318,7 +323,7 @@ fun DonateScreen(onBack: () -> Unit) {
         )
     }
     if (confirmClear) {
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { confirmClear = false },
             containerColor = colors.card,
             title = { Text(S.donateDeleteAll, color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -402,7 +407,7 @@ private fun NewDonationSheet(config: DonateConfig, onCreated: (Donation) -> Unit
     var busy by remember { mutableStateOf(false) }
     val amount = amountText.toLongOrNull() ?: 0L
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -438,7 +443,7 @@ private fun NewDonationSheet(config: DonateConfig, onCreated: (Donation) -> Unit
 
             SectionLabel(S.donateDonor)
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(16.dp)).padding(12.dp),
+                Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(16.dp), GlassLevel.Thin).padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ChatAvatar(account?.id.orEmpty(), if (account?.avatar.isNullOrEmpty()) "" else "1", account?.display ?: "?", 40.dp)
@@ -513,7 +518,7 @@ private fun Field(label: String, value: String, hint: String, keyboard: Keyboard
         Text(label, fontSize = 11.sp, color = colors.textMuted, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 13.dp)
+            Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(horizontal = 14.dp, vertical = 13.dp)
         ) {
             if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = colors.textMuted, fontSize = 14.sp, maxLines = 1)
             BasicTextField(
@@ -567,7 +572,7 @@ private fun DonationDetailSheet(id: String, config: DonateConfig?, onDismiss: ()
         return
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -721,7 +726,7 @@ private fun DonationDetailSheet(id: String, config: DonateConfig?, onDismiss: ()
     }
 
     if (confirmCancel) {
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { confirmCancel = false },
             containerColor = colors.card,
             title = { Text(S.donateCancelTitle, color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -741,7 +746,7 @@ private fun DonationDetailSheet(id: String, config: DonateConfig?, onDismiss: ()
         )
     }
     if (confirmDelete) {
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = colors.card,
             title = { Text(S.donateDeleteTitle, color = colors.textPrimary, fontWeight = FontWeight.Bold) },
