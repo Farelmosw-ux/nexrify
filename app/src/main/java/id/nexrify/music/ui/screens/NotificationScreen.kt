@@ -119,7 +119,7 @@ fun NotificationScreen(onBack: () -> Unit, onOpenProfile: (String) -> Unit, onOp
         }
     }
 
-    Column(Modifier.fillMaxSize().background(colors.background).padding(top = 8.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(NexIcons.ArrowBack, S.back, tint = colors.textPrimary) }
             Text(S.notifCenterTitle, style = Typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, modifier = Modifier.weight(1f))
