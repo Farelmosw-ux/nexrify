@@ -1,5 +1,7 @@
 package id.nexrify.music.ui.screens
 
+import id.nexrify.music.ui.components.NexAlertDialog
+import id.nexrify.music.ui.components.NexModalSheet
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -595,7 +597,7 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
     if (showAllStars) {
         var allList by remember { mutableStateOf<List<Pair<DmConversation, DmMessage>>?>(null) }
         LaunchedEffect(Unit) { allList = dms.allStarred() }
-        ModalBottomSheet(
+        NexModalSheet(
             onDismissRequest = { showAllStars = false },
             containerColor = colors.background,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -637,7 +639,7 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
     }
 
     if (showSettingsSheet) {
-        ModalBottomSheet(
+        NexModalSheet(
             onDismissRequest = { showSettingsSheet = false },
             containerColor = colors.background,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -730,7 +732,7 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
     if (showStatus) {
         var emoji by remember { mutableStateOf(dms.myMoodEmoji()) }
         var text by remember { mutableStateOf(dms.myMoodText()) }
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { showStatus = false },
             containerColor = colors.surface,
             title = { Text(S.dmMyStatus, color = colors.textPrimary) },
@@ -807,7 +809,7 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
         }
     }
 
-    if (confirmHideSel) AlertDialog(
+    if (confirmHideSel) NexAlertDialog(
         onDismissRequest = { confirmHideSel = false },
         containerColor = colors.surface,
         title = { Text(S.dmDeleteChat, color = colors.textPrimary) },
@@ -823,7 +825,7 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
         dismissButton = { TextButton(onClick = { confirmHideSel = false }) { Text(S.dmCancel, color = colors.textPrimary) } }
     )
 
-    if (confirmClearSel) AlertDialog(
+    if (confirmClearSel) NexAlertDialog(
         onDismissRequest = { confirmClearSel = false },
         containerColor = colors.surface,
         title = { Text("Bersihkan obrolan?", color = colors.textPrimary) },
@@ -841,7 +843,7 @@ private fun DmInboxContent(onBack: () -> Unit, onOpenChat: (String) -> Unit) {
 
     if (confirmBlockSel) {
         val target = inbox.firstOrNull { it.uid in selected }
-        if (target == null) confirmBlockSel = false else AlertDialog(
+        if (target == null) confirmBlockSel = false else NexAlertDialog(
             onDismissRequest = { confirmBlockSel = false },
             containerColor = colors.surface,
             title = { Text("Blokir ${target.display.ifBlank { target.username }}?", color = colors.textPrimary) },
@@ -2057,7 +2059,7 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
     }
 
     if (confirmClearChat) {
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { confirmClearChat = false },
             containerColor = colors.surface,
             title = { Text("Bersihkan Obrolan", color = colors.textPrimary) },
@@ -2074,7 +2076,7 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
     }
 
     if (showReportDialog && shownPeer != null) {
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { showReportDialog = false },
             containerColor = colors.surface,
             title = { Text("Laporkan $displayNick", color = colors.textPrimary) },
@@ -2133,7 +2135,7 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
 
     if (showAttach) {
         val currentSong = viewModel.currentTrack.value
-        ModalBottomSheet(
+        NexModalSheet(
             onDismissRequest = { showAttach = false },
             containerColor = colors.surface,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2261,7 +2263,7 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
     }
 
     forwardMsg?.let { fm ->
-        ModalBottomSheet(
+        NexModalSheet(
             onDismissRequest = { forwardMsg = null },
             containerColor = colors.background,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2702,7 +2704,7 @@ private fun MediaAndLinksSheet(
     val mediaMsgs = remember(messages) { messages.filter { !it.deleted && it.image != null && !it.image.once } }
     val linkMsgs = remember(messages) { messages.filter { !it.deleted && URL_RE.containsMatchIn(it.text) } }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -2992,7 +2994,7 @@ private fun DmLockGate(onBack: () -> Unit, forceUid: String? = null, content: @C
                 }
             }
             if (confirmReset) {
-                AlertDialog(
+                NexAlertDialog(
                     onDismissRequest = { confirmReset = false },
                     containerColor = colors.surface,
                     title = { Text(S.dmForgotPinTitle, color = colors.textPrimary) },
