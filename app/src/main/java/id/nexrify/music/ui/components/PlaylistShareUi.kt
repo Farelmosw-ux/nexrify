@@ -108,8 +108,7 @@ fun SharePlaylistDialog(playlist: Playlist, viewModel: MusicViewModel, onDismiss
                     color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card)
-                        .border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(12.dp)
+                    modifier = Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(12.dp)
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(str.sharePlaylistHint, style = Typography.bodySmall, color = colors.textMuted)
