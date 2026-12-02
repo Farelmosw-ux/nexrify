@@ -50,9 +50,7 @@ fun CrashReportDialog(report: String, onClose: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 190.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(colors.card)
-                .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                .nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin)
         ) {
             Text(
                 text = report,
