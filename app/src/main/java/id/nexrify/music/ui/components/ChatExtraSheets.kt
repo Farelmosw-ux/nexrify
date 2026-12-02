@@ -136,7 +136,7 @@ private fun XField(label: String, value: String, hint: String, max: Int, singleL
         Text("$label  ${value.length}/$max", fontSize = 11.sp, color = colors.textMuted, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
+            Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = colors.textMuted, fontSize = 14.sp)
             BasicTextField(
@@ -223,7 +223,7 @@ fun ChatMessageSearchSheet(onJump: (ChatMessage) -> Unit, onSwitchToPeople: () -
         loading = false
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -334,7 +334,7 @@ fun ChatThreadSheet(root: ChatMessage, myId: String, myUsername: String, onOpenP
         catch (e: Throwable) { failed = true }
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -378,7 +378,7 @@ fun ChatThreadSheet(root: ChatMessage, myId: String, myUsername: String, onOpenP
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.Bottom) {
-                Box(Modifier.weight(1f).clip(RoundedCornerShape(24.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp, vertical = 11.dp)) {
+                Box(Modifier.weight(1f).nexGlass(RoundedCornerShape(24.dp), GlassLevel.Thin).padding(horizontal = 16.dp, vertical = 11.dp)) {
                     if (text.isEmpty()) Text(S.chatThreadHint, color = colors.textMuted, fontSize = 15.sp)
                     BasicTextField(
                         value = text, onValueChange = { text = it.take(500) }, maxLines = 4,
@@ -420,7 +420,7 @@ fun ChatReactorsSheet(msg: ChatMessage, onOpenProfile: (String) -> Unit, onDismi
 
     val reactorProfiles by rememberChatProfiles(groups?.flatMap { grp -> grp.users.map { it.username } }.orEmpty())
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -494,7 +494,7 @@ fun ChatReadersSheet(
     val unknown = readerUids.size - people.size
     val profiles by rememberChatProfiles(people.map { it.username })
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -548,7 +548,7 @@ fun ChatPollCreateSheet(onDismiss: () -> Unit) {
     var hours by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -637,7 +637,7 @@ fun ChatPrivacySheet(onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -658,7 +658,7 @@ fun ChatPrivacySheet(onDismiss: () -> Unit) {
                 }
             } else {
                 Spacer(Modifier.height(14.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(18.dp))) {
+                Column(Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(18.dp), GlassLevel.Thin)) {
                     PrivacyRow(NexIcons.EyeOff, S.chatPrivacyPresence, S.chatPrivacyPresenceSub, d.privacy.hidePresence, !busy) { update(d.privacy.copy(hidePresence = it)) }
                     Box(Modifier.fillMaxWidth().padding(start = 56.dp).height(1.dp).background(colors.border.copy(alpha = 0.7f)))
                     PrivacyRow(NexIcons.Person, S.chatPrivacyProfile, S.chatPrivacyProfileSub, d.privacy.hideProfile, !busy) { update(d.privacy.copy(hideProfile = it)) }
@@ -683,7 +683,7 @@ fun ChatPrivacySheet(onDismiss: () -> Unit) {
                 if (d.blocked.isEmpty()) {
                     Text(S.chatNoBlocked, color = colors.textMuted, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
                 } else {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(18.dp))) {
+                    Column(Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(18.dp), GlassLevel.Thin)) {
                         d.blocked.forEachIndexed { i, p ->
                             if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(colors.border.copy(alpha = 0.7f)))
                             Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -738,7 +738,7 @@ private fun PrivacyRow(icon: ImageVector, title: String, sub: String, checked: B
 fun ModWarnDialog(username: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     var reason by remember { mutableStateOf("") }
-    AlertDialog(
+    NexAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
         title = { Text("${S.chatModWarn} @$username", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -758,7 +758,7 @@ fun ModWarnDialog(username: String, onConfirm: (String) -> Unit, onDismiss: () -
 fun ModMuteDialog(username: String, onConfirm: (Int) -> Unit, onDismiss: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     var hours by remember { mutableStateOf(1) }
-    AlertDialog(
+    NexAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
         title = { Text("${S.chatModMute} @$username", color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -800,7 +800,7 @@ fun ChatReportsSheet(onDismiss: () -> Unit) {
         }
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -822,7 +822,7 @@ fun ChatReportsSheet(onDismiss: () -> Unit) {
                 list.isEmpty() -> Text(S.chatModReportsEmpty, color = colors.textMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp))
                 else -> LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(list, key = { it.id }) { r ->
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(18.dp)).padding(14.dp)) {
+                        Column(Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(18.dp), GlassLevel.Thin).padding(14.dp)) {
                             Text("@${r.author}", fontWeight = FontWeight.Bold, color = colors.textPrimary)
                             Text(S.chatModReportBy(r.by, r.reason), fontSize = 11.sp, color = colors.textMuted)
                             Spacer(Modifier.height(8.dp))
