@@ -110,7 +110,7 @@ fun ChatGroupSheet(onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
     val staff = filtered.filter { it.role.isNotEmpty() }
     val regular = filtered.filter { it.role.isEmpty() }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -206,7 +206,7 @@ fun ChatGroupSheet(onOpenProfile: (String) -> Unit, onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(22.dp), GlassLevel.Thin).padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(NexIcons.Search, null, tint = colors.textMuted, modifier = Modifier.size(18.dp))
@@ -305,7 +305,7 @@ private fun GroupField(label: String, value: String, max: Int, singleLine: Boole
         Text("$label  ${value.length}/$max", fontSize = 11.sp, color = colors.textMuted, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
+            Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             BasicTextField(
                 value = value,
