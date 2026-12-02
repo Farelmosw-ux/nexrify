@@ -71,7 +71,6 @@ import id.nexrify.music.data.settings.AudioSubQuality
 import id.nexrify.music.data.settings.AppLanguage
 import id.nexrify.music.data.settings.SettingsManager
 import id.nexrify.music.data.settings.ThemeMode
-import id.nexrify.music.data.settings.ThemeStyle
 import id.nexrify.music.data.account.AccountManager
 import id.nexrify.music.data.donate.DonateManager
 import id.nexrify.music.ui.theme.NexrifyAppTheme
@@ -113,19 +112,10 @@ fun SettingsDialog(
     val scope = rememberCoroutineScope()
     val settingsManager = remember { SettingsManager.getInstance() }
     val currentTheme by settingsManager.themeMode.collectAsState()
-    val currentThemeStyle by settingsManager.themeStyle.collectAsState()
-    val donorRanks by DonateManager.ranks.collectAsState()
-    val accountUser by AccountManager.getInstance().user.collectAsState()
-    val currentUsername = accountUser?.username.orEmpty()
-    val currentRole = accountUser?.role ?: "user"
-    val isPrivileged = currentRole == "staff" || currentRole == "admin" || currentRole == "developer"
-    val isTopDonor = (donorRanks[currentUsername.lowercase()] ?: 0) in 1..3
-    val canUsePremiumThemes = isTopDonor || isPrivileged
     val currentQuality by settingsManager.audioQuality.collectAsState()
     val currentSub by settingsManager.audioSubQuality.collectAsState()
     val downloadSub by settingsManager.downloadSubQuality.collectAsState()
     var showThemeModePicker by remember { mutableStateOf(false) }
-    var showThemeStylePicker by remember { mutableStateOf(false) }
     var showAudioPicker by remember { mutableStateOf(false) }
     var showDownloadPicker by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
@@ -184,19 +174,6 @@ fun SettingsDialog(
         onSelect = { settingsManager.setThemeMode(it); showThemeModePicker = false },
         onDismiss = { showThemeModePicker = false }
     )
-    if (showThemeStylePicker) SelectDialog(
-        title = S.chooseThemeStyle,
-        options = listOf(ThemeStyle.CLASSIC, ThemeStyle.LIQUID_GLASS, ThemeStyle.LIQUID_GLASS_V2).map { it to themeStyleName(it) },
-        descriptions = mapOf(
-            ThemeStyle.CLASSIC to (if (S.english) "Original Nexrify appearance" else "Tampilan asli Nexrify"),
-            ThemeStyle.LIQUID_GLASS to (if (S.english) "Free glass refresh with refined cool tones" else "Kaca gratis dengan warna sejuk yang diperhalus"),
-            ThemeStyle.LIQUID_GLASS_V2 to (if (S.english) "Aurora Violet palette, top navigation and a fully rearranged layout. Top 3 Donors, admins and staff only." else "Palet Aurora Violet, navigasi di atas, dan tata letak dirombak total. Khusus Top 3 Donatur, admin, dan staff.")
-        ),
-        selected = currentThemeStyle,
-        disabled = if (canUsePremiumThemes) emptySet() else setOf(ThemeStyle.LIQUID_GLASS_V2),
-        onSelect = { settingsManager.setThemeStyle(it); showThemeStylePicker = false },
-        onDismiss = { showThemeStylePicker = false }
-    )
     if (showLanguagePicker) SelectDialog(
         title = S.chooseLanguage,
         options = listOf(AppLanguage.SYSTEM to S.langSystem, AppLanguage.INDONESIAN to S.langId, AppLanguage.ENGLISH to S.langEn),
@@ -213,9 +190,7 @@ fun SettingsDialog(
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                .nexGlass(RoundedCornerShape(32.dp), GlassLevel.Thick, floating = true)
                 .padding(20.dp)
         ) {
             Column(
@@ -247,8 +222,7 @@ fun SettingsDialog(
                         onClick = onDismiss,
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(CircleShape)
-                            .background(colors.card)
+                            .nexGlass(CircleShape, GlassLevel.Regular)
                     ) {
                         Icon(
                             imageVector = NexIcons.Close,
@@ -275,8 +249,6 @@ fun SettingsDialog(
                         NexIcons.Palette, S.themeTitle,
                         when (currentTheme) { ThemeMode.SYSTEM -> S.themeSystem; ThemeMode.DARK -> S.themeDark; ThemeMode.LIGHT -> S.themeLight }
                     ) { showThemeModePicker = true }
-                    SettingsRowDivider()
-                    SettingsSelectRow(NexIcons.Palette, S.themeStyleTitle, themeStyleName(currentThemeStyle)) { showThemeStylePicker = true }
                     SettingsRowDivider()
                     SettingsSelectRow(
                         NexIcons.Translate, S.languageTitle,
@@ -341,9 +313,7 @@ fun SettingsDialog(
                         Text(
                             text = if (updateBusy) "…" else S.checkUpdate,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.card)
-                                .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                .nexGlass(RoundedCornerShape(10.dp), GlassLevel.Thin)
                                 .clickable(enabled = !updateBusy) {
                                     scope.launch {
                                         updateBusy = true
@@ -402,13 +372,7 @@ fun SettingsDialog(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Switch(
-                        modifier = if ((currentThemeStyle == ThemeStyle.LIQUID_GLASS || currentThemeStyle == ThemeStyle.LIQUID_GLASS_V2)) {
-                            val glassAlpha = if (currentThemeStyle == ThemeStyle.LIQUID_GLASS_V2) 0.62f else 0.42f
-                            Modifier.clip(RoundedCornerShape(18.dp))
-                                .background(colors.card.copy(alpha = glassAlpha))
-                                .border(1.dp, colors.border.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
-                        } else Modifier,
-                        checked = capsuleEnabled,
+                                                checked = capsuleEnabled,
                         onCheckedChange = { settingsManager.setCapsuleEnabled(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = colors.background,
@@ -423,9 +387,7 @@ fun SettingsDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.card)
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
                             .padding(14.dp)
                     ) {
                         Text(S.capsulePermission, style = Typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
@@ -468,9 +430,7 @@ fun SettingsDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.card)
-                        .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                        .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
                         .padding(14.dp)
                 ) {
                     val todayMaghrib = remember(maghribStatus, maghribPlace) {
@@ -518,13 +478,7 @@ fun SettingsDialog(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Switch(
-                        modifier = if ((currentThemeStyle == ThemeStyle.LIQUID_GLASS || currentThemeStyle == ThemeStyle.LIQUID_GLASS_V2)) {
-                            val glassAlpha = if (currentThemeStyle == ThemeStyle.LIQUID_GLASS_V2) 0.62f else 0.42f
-                            Modifier.clip(RoundedCornerShape(18.dp))
-                                .background(colors.card.copy(alpha = glassAlpha))
-                                .border(1.dp, colors.border.copy(alpha = 0.72f), RoundedCornerShape(18.dp))
-                        } else Modifier,
-                        checked = reminderEnabled,
+                                                checked = reminderEnabled,
                         onCheckedChange = { prayerReminder.setEnabled(it) },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = colors.background,
@@ -570,9 +524,7 @@ fun SettingsDialog(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.card)
-                            .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                            .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
                             .clickable {
                                 scope.launch {
                                     val success = settingsManager.clearCacheAsync()
@@ -627,9 +579,7 @@ private fun SettingsGroupCard(content: @Composable androidx.compose.foundation.l
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(colors.card)
-            .border(1.dp, colors.border, RoundedCornerShape(18.dp)),
+            .nexGlass(RoundedCornerShape(22.dp), GlassLevel.Thin),
         content = content
     )
 }
@@ -686,13 +636,6 @@ fun AppFavicon(size: androidx.compose.ui.unit.Dp) {
     )
 }
 
-private fun themeStyleName(style: ThemeStyle) = when (style) {
-    ThemeStyle.CLASSIC -> "Classic"
-    ThemeStyle.LIQUID_GLASS -> "Liquid Glass"
-    ThemeStyle.LIQUID_GLASS_V2 -> "Liquid Glass V2"
-    else -> style.name
-}
-
 @Composable
 private fun CheckDot() {
     val colors = NexrifyAppTheme.colors
@@ -719,9 +662,7 @@ private fun <T> SelectDialog(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .heightIn(max = 640.dp)
-                .clip(RoundedCornerShape(26.dp))
-                .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(26.dp))
+                .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thick, floating = true)
                 .padding(20.dp)
         ) {
             Text(title, style = Typography.titleMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary)
@@ -735,7 +676,7 @@ private fun <T> SelectDialog(
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .border(if (isSelected) 1.5.dp else 1.dp, if (isSelected) colors.textPrimary else Color.Transparent, RoundedCornerShape(14.dp))
+                            .border(if (isSelected) 1.2.dp else 0.dp, if (isSelected) colors.accent else Color.Transparent, RoundedCornerShape(14.dp))
                             .clickable(enabled = !locked) { onSelect(value); if (closeOnSelect) onDismiss() }
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
