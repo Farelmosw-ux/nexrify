@@ -187,9 +187,7 @@ fun ChatMessageMenu(
                     if (!expanded) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(30.dp))
-                                .background(colors.card)
-                                .border(1.dp, colors.border, RoundedCornerShape(30.dp))
+                                .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thin)
                                 .padding(horizontal = 6.dp, vertical = 5.dp),
                             horizontalArrangement = Arrangement.spacedBy(1.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -209,9 +207,7 @@ fun ChatMessageMenu(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(colors.card)
-                                .border(1.dp, colors.border, RoundedCornerShape(24.dp))
+                                .nexGlass(RoundedCornerShape(24.dp), GlassLevel.Thin)
                                 .padding(10.dp)
                         ) {
                             Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -263,9 +259,7 @@ fun ChatMessageMenu(
                     Column(
                         modifier = Modifier
                             .widthIn(min = 230.dp, max = 270.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(colors.card)
-                            .border(1.dp, colors.border, RoundedCornerShape(22.dp))
+                            .nexGlass(RoundedCornerShape(22.dp), GlassLevel.Thin)
                             .padding(vertical = 4.dp)
                     ) {
                         entries.forEachIndexed { i, e ->
@@ -336,8 +330,7 @@ fun ChatDeleteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit, preview: Stri
             Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Box(
-                    modifier = Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(colors.card)
-                        .border(1.dp, colors.border, RoundedCornerShape(16.dp)).clickable(onClick = onDismiss),
+                    modifier = Modifier.weight(1f).height(50.dp).nexGlass(RoundedCornerShape(16.dp), GlassLevel.Thin).clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) { Text(S.cancel, color = colors.textSecondary, fontWeight = FontWeight.SemiBold) }
                 Box(
@@ -352,7 +345,7 @@ fun ChatDeleteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit, preview: Stri
 @Composable
 fun ChatReportDialog(onPick: (String) -> Unit, onDismiss: () -> Unit) {
     val colors = NexrifyAppTheme.colors
-    AlertDialog(
+    NexAlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.card,
         title = { Text(S.chatReportTitle, color = colors.textPrimary, fontWeight = FontWeight.Bold) },
@@ -432,7 +425,7 @@ fun ChatProfileSheet(
         if (p == null) failed = true else { profile = p; bio = p.bio; status = p.status }
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -537,8 +530,7 @@ fun ChatProfileSheet(
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 shownBadges.forEach { b ->
                                     Row(
-                                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(colors.card)
-                                            .border(1.dp, colors.border, RoundedCornerShape(10.dp)).padding(horizontal = 9.dp, vertical = 4.dp),
+                                        modifier = Modifier.nexGlass(RoundedCornerShape(10.dp), GlassLevel.Thin).padding(horizontal = 9.dp, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         BadgeChip(b)
@@ -607,7 +599,7 @@ fun ChatProfileSheet(
                     if (isMe) {
                         Spacer(Modifier.height(12.dp))
                         Column(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(12.dp)
+                            Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(12.dp)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(S.titleMine, fontSize = 11.sp, color = colors.textMuted, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -711,7 +703,7 @@ fun ChatProfileSheet(
 private fun InfoBlock(label: String, value: String, dim: Boolean) {
     val colors = NexrifyAppTheme.colors
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(12.dp)
+        Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(12.dp)
     ) {
         Text(label, fontSize = 11.sp, color = colors.textMuted, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(3.dp))
@@ -723,7 +715,7 @@ private fun InfoBlock(label: String, value: String, dim: Boolean) {
 private fun StatBox(value: String, label: String, modifier: Modifier) {
     val colors = NexrifyAppTheme.colors
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(vertical = 12.dp, horizontal = 8.dp),
+        modifier.nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(vertical = 12.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(value, style = Typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, maxLines = 1)
@@ -739,7 +731,7 @@ private fun ProfileField(label: String, value: String, max: Int, onChange: (Stri
         Text("$label  ${value.length}/$max", fontSize = 11.sp, color = colors.textMuted, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(4.dp))
         Box(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp)
+            Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             BasicTextField(
                 value = value,
@@ -792,7 +784,7 @@ fun ChatSearchSheet(onOpenProfile: (String) -> Unit, onDismiss: () -> Unit, onSw
         loading = false
     }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -809,7 +801,7 @@ fun ChatSearchSheet(onOpenProfile: (String) -> Unit, onDismiss: () -> Unit, onSw
             Text(S.chatFindPeople, style = Typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
             Spacer(Modifier.height(12.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(24.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(24.dp), GlassLevel.Thin).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(NexIcons.Search, null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
@@ -872,7 +864,7 @@ fun ChatSettingsSheet(
     val follow by st.notifFollow.collectAsState()
     val muted by st.muted.collectAsState()
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -996,7 +988,7 @@ private fun SettingsLabel(text: String) {
 private fun SettingsCard(content: @Composable () -> Unit) {
     val colors = NexrifyAppTheme.colors
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(18.dp))
+        Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(18.dp), GlassLevel.Thin)
     ) { content() }
 }
 
