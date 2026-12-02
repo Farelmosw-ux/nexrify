@@ -1,5 +1,6 @@
 package id.nexrify.music.ui.screens
 
+import id.nexrify.music.ui.components.NexAlertDialog
 import id.nexrify.music.i18n.S
 
 import id.nexrify.music.ui.icons.NexIcons
@@ -55,7 +56,9 @@ import kotlinx.coroutines.launch
 import id.nexrify.music.data.model.Track
 import id.nexrify.music.data.playlist.Playlist
 import id.nexrify.music.ui.components.AddToPlaylistDialog
+import id.nexrify.music.ui.components.GlassLevel
 import id.nexrify.music.ui.components.LibrarySearchField
+import id.nexrify.music.ui.components.nexGlass
 import id.nexrify.music.ui.components.SearchNoResult
 import id.nexrify.music.ui.components.matchesQuery
 import id.nexrify.music.ui.components.matchesText
@@ -70,12 +73,13 @@ fun LibraryScreen(
     modifier: Modifier = Modifier
 ) {
     val favorites by viewModel.favorites.collectAsState()
+    val watchLater by viewModel.watchLaterTracks.collectAsState()
     val playlists by viewModel.playlists.collectAsState()
     val isLoadingTrack by viewModel.isLoadingTrack.collectAsState()
     val currentTrack by viewModel.currentTrack.collectAsState()
     val currentAccount by viewModel.authState.collectAsState()
 
-    var selectedTab by rememberSaveable { mutableStateOf(0) } // 0: Liked Songs, 1: Playlists, 2: Offline
+    var selectedTab by rememberSaveable { mutableStateOf(0) } // 0: Liked Songs, 1: Playlists, 2: Offline, 3: Putar Nanti
     val openOffline by viewModel.openOfflineTab.collectAsState()
     androidx.compose.runtime.LaunchedEffect(openOffline) {
         if (openOffline) {
@@ -102,7 +106,6 @@ fun LibraryScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
             .padding(top = 16.dp)
     ) {
         if (selectedPlaylist != null) {
@@ -125,8 +128,7 @@ fun LibraryScreen(
                 onMakePoster = { posterStep = 1 }
             )
         } else {
-            val isV2 = NexrifyAppTheme.isV2
-            val tabLabels = listOf(S.likedSongs, S.playlistsTab(playlists.size), S.offlineTab)
+            val tabLabels = listOf(S.likedSongs, S.playlistsTab(playlists.size), S.offlineTab, S.watchLaterTab)
             val countLine = when (selectedTab) {
                 0 -> S.likedCount(favorites.size)
                 1 -> S.playlistCount(playlists.size)
@@ -139,81 +141,59 @@ fun LibraryScreen(
             }
 
             val headerBlock: @Composable () -> Unit = {
-                if (isV2) {
-                    // V2: judul tab aktif dan jumlahnya, sebagai kepala daftar tepat di atas lagu.
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = tabLabels[selectedTab.coerceIn(0, 2)],
-                            style = Typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = colors.textPrimary,
-                            modifier = Modifier.weight(1f)
+                            text = S.library,
+                            style = Typography.headlineLarge,
+                            color = colors.textPrimary
                         )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.card)
-                                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(text = countLine, style = Typography.labelMedium, color = colors.accentAlt)
-                        }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = S.library,
-                                style = Typography.headlineLarge,
-                                color = colors.textPrimary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = countLine,
-                                style = Typography.bodyMedium,
-                                color = colors.textMuted
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = countLine,
+                            style = Typography.bodyMedium,
+                            color = colors.textMuted
+                        )
                     }
                 }
             }
 
+            // Tab berbentuk segmen kaca: satu kapsul, pilihan aktif menyala dengan aksen.
             val pillsBlock: @Composable () -> Unit = {
                 Row(
                     modifier = Modifier
+                        .padding(horizontal = 16.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .nexGlass(RoundedCornerShape(24.dp), GlassLevel.Regular)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     tabLabels.forEachIndexed { index, label ->
                         val sel = selectedTab == index
                         val pillShape = RoundedCornerShape(20.dp)
                         Box(
                             modifier = Modifier
-                                .clip(pillShape)
+                                .weight(1f)
                                 .then(
-                                    if (isV2 && sel) Modifier.background(Brush.horizontalGradient(listOf(colors.accent, colors.accentAlt)))
-                                    else Modifier.background(if (sel) colors.accent else colors.card)
+                                    if (sel) Modifier.nexGlass(pillShape, GlassLevel.Thick, tint = colors.accent)
+                                    else Modifier.clip(pillShape)
                                 )
-                                .border(1.dp, if (sel) colors.accent else colors.border, pillShape)
                                 .clickable { selectedTab = index }
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = label,
                                 style = Typography.labelMedium.copy(fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium),
-                                color = if (sel) colors.background else colors.textPrimary
+                                color = if (sel) colors.accent else colors.textSecondary,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -229,22 +209,12 @@ fun LibraryScreen(
                 )
             }
 
-            if (isV2) {
-                // V2: pencarian paling atas, lalu tab, lalu kepala daftar (urutan kebalikan dari tema lain).
-                searchBlock()
-                Spacer(modifier = Modifier.height(12.dp))
-                pillsBlock()
-                Spacer(modifier = Modifier.height(16.dp))
-                headerBlock()
-                Spacer(modifier = Modifier.height(8.dp))
-            } else {
-                headerBlock()
-                Spacer(modifier = Modifier.height(14.dp))
-                pillsBlock()
-                Spacer(modifier = Modifier.height(12.dp))
-                searchBlock()
-                Spacer(modifier = Modifier.height(10.dp))
-            }
+            headerBlock()
+            Spacer(modifier = Modifier.height(14.dp))
+            pillsBlock()
+            Spacer(modifier = Modifier.height(12.dp))
+            searchBlock()
+            Spacer(modifier = Modifier.height(10.dp))
 
             if (selectedTab == 0) {
                 // Tab 0: Liked Songs
@@ -297,6 +267,54 @@ fun LibraryScreen(
                 }
             } else if (selectedTab == 2) {
                 OfflineTab(viewModel = viewModel, query = query)
+            } else if (selectedTab == 3) {
+                // Tab 3: Putar Nanti
+                if (watchLater.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(NexIcons.Timer, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(56.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Text(S.watchLaterEmpty, style = Typography.titleMedium, color = colors.textPrimary)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(S.watchLaterEmptyHint, style = Typography.bodyMedium, color = colors.textMuted)
+                        }
+                    }
+                } else {
+                    val shownLater = remember(watchLater, query) { watchLater.filter { it.matchesQuery(query) } }
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        if (query.isBlank()) item(key = "later_actions") {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.weight(1f).nexGlass(RoundedCornerShape(18.dp), GlassLevel.Regular, tint = colors.accent)
+                                        .clickable { viewModel.playWatchLater() }.padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(S.playAll, color = colors.accent, fontWeight = FontWeight.Bold) }
+                                Box(
+                                    modifier = Modifier.weight(1f).nexGlass(RoundedCornerShape(18.dp), GlassLevel.Regular)
+                                        .clickable { viewModel.playWatchLater(shuffle = true) }.padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) { Text(S.shuffle, color = colors.textPrimary, fontWeight = FontWeight.Bold) }
+                            }
+                        }
+                        if (shownLater.isEmpty()) {
+                            item { SearchNoResult(query = query) }
+                        }
+                        items(shownLater, key = { "later_" + it.id }, contentType = { "track" }) { track ->
+                            TrackItem(
+                                track = track.copy(isFavorite = favorites.any { it.id == track.id }),
+                                isPlaying = currentTrack?.id == track.id,
+                                isLoading = isLoadingTrack && currentTrack?.id == track.id,
+                                onClick = { viewModel.playWatchLater(startTrack = track) },
+                                onFavoriteClick = { viewModel.toggleFavorite(track) },
+                                onMoreClick = { trackForPlaylist = track }
+                            )
+                        }
+                        item { Spacer(modifier = Modifier.height(100.dp)) }
+                    }
+                }
             } else {
                 // Tab 1: Playlists
                 val shownPlaylists = remember(playlists, query) {
@@ -312,9 +330,7 @@ fun LibraryScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.card)
-                                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                                .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
                                 .clickable { showCreateDialog = true }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -351,9 +367,7 @@ fun LibraryScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.card)
-                                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                                .nexGlass(RoundedCornerShape(12.dp), GlassLevel.Thin)
                                 .clickable { showSpotifyImport = true }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -481,7 +495,7 @@ fun LibraryScreen(
     }
 
     if (showCreateDialog) {
-        AlertDialog(
+        NexAlertDialog(
             onDismissRequest = { showCreateDialog = false },
             title = {
                 Text(
