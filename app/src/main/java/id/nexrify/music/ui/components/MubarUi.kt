@@ -365,7 +365,7 @@ private fun MubarConfirmDialog(isHost: Boolean, members: Int, maxMembers: Int, o
             Spacer(Modifier.height(22.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 Box(
-                    Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(16.dp)).clickable(onClick = onDismiss),
+                    Modifier.weight(1f).height(50.dp).nexGlass(RoundedCornerShape(16.dp), GlassLevel.Thin).clickable(onClick = onDismiss),
                     contentAlignment = Alignment.Center
                 ) { Text(if (isHost) S.mubarCancel else S.mubarStay, color = colors.textSecondary, fontWeight = FontWeight.SemiBold) }
                 Box(
@@ -385,7 +385,7 @@ private fun MubarConfirmDialog(isHost: Boolean, members: Int, maxMembers: Int, o
 @Composable
 fun ShareChoiceSheet(onShareLink: () -> Unit, onTogether: () -> Unit, onDismiss: () -> Unit, onFriend: (() -> Unit)? = null) {
     val colors = NexrifyAppTheme.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.background, dragHandle = { MubarHandle() }) {
+    NexModalSheet(onDismissRequest = onDismiss, containerColor = colors.background, dragHandle = { MubarHandle() }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
             Text(S.mubarShareTitle, style = Typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
             Spacer(Modifier.height(12.dp))
@@ -468,7 +468,7 @@ fun MubarSheet(viewModel: MusicViewModel, onDismiss: () -> Unit) {
             ?: room?.members?.firstOrNull { it.uid == m.uid }?.role?.takeIf { it.isNotBlank() }?.let { listOf(it) }.orEmpty()
     val nowMs by produceState(initialValue = mgr.serverNowMs()) { while (true) { value = mgr.serverNowMs(); delay(500L) } }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -647,8 +647,7 @@ fun MubarSheet(viewModel: MusicViewModel, onDismiss: () -> Unit) {
 
             replyTo?.let { rt ->
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).background(colors.card)
-                        .border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(end = 12.dp),
+                    Modifier.fillMaxWidth().padding(top = 6.dp).nexGlass(RoundedCornerShape(14.dp), GlassLevel.Thin).padding(end = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(Modifier.width(4.dp).height(44.dp).background(Color(0xFF5AA9FF)))
@@ -669,7 +668,7 @@ fun MubarSheet(viewModel: MusicViewModel, onDismiss: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(
-                    Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 11.dp),
+                    Modifier.weight(1f).nexGlass(RoundedCornerShape(22.dp), GlassLevel.Thin).padding(horizontal = 16.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     BasicTextField(
@@ -912,7 +911,7 @@ private fun MubarPickerSheet(viewModel: MusicViewModel, onDismiss: () -> Unit, o
     // Pemilih Mubar menampilkan semuanya, tapi sudah berurutan: versi terbaik dulu, versi lain di bawahnya.
     val results = remember(primaryResults, otherResults) { primaryResults + otherResults }
     var query by remember { mutableStateOf("") }
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -920,7 +919,7 @@ private fun MubarPickerSheet(viewModel: MusicViewModel, onDismiss: () -> Unit, o
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).imePadding().padding(horizontal = 16.dp)) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(22.dp), GlassLevel.Thin).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(NexIcons.Search, null, tint = colors.textMuted, modifier = Modifier.size(20.dp))
@@ -978,7 +977,7 @@ private fun MubarInviteSheet(memberNames: Set<String>, onDismiss: () -> Unit) {
     val shown = if (q.isEmpty()) friends.toList()
     else friends.filter { it.display.lowercase().contains(q) || it.username.lowercase().contains(q) }
 
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss, containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), dragHandle = { MubarHandle() }
     ) {
@@ -988,8 +987,7 @@ private fun MubarInviteSheet(memberNames: Set<String>, onDismiss: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             // Kolom pencarian
             Row(
-                Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(21.dp))
-                    .background(colors.card).border(1.dp, colors.border, RoundedCornerShape(21.dp)).padding(horizontal = 14.dp),
+                Modifier.fillMaxWidth().height(42.dp).nexGlass(RoundedCornerShape(21.dp), GlassLevel.Thin).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(NexIcons.Search, null, tint = colors.textMuted, modifier = Modifier.size(17.dp))
