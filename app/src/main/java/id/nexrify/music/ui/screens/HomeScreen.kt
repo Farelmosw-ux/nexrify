@@ -70,6 +70,9 @@ import id.nexrify.music.data.settings.TimeContext
 import id.nexrify.music.data.streak.StreakInfo
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.components.AddToPlaylistDialog
+import id.nexrify.music.ui.components.GlassLevel
+import id.nexrify.music.ui.components.glassTouchLight
+import id.nexrify.music.ui.components.nexGlass
 import id.nexrify.music.ui.components.LoginWebViewDialog
 import id.nexrify.music.ui.components.NexAvatar
 import id.nexrify.music.ui.components.NexFooter
@@ -127,15 +130,7 @@ fun HomeScreen(
     val genres = listOf("Semua", "Pop", "Lo-Fi", "Rock", "Acoustic", "Anime", "Hip-Hop", "R&B", "Top Global")
 
     val colors = NexrifyAppTheme.colors
-    val isV2 = NexrifyAppTheme.isV2
     val homeListState = rememberLazyListState()
-    var lastIsV2 by rememberSaveable { mutableStateOf(isV2) }
-    LaunchedEffect(isV2) {
-        if (lastIsV2 != isV2) {
-            homeListState.scrollToItem(0)
-            lastIsV2 = isV2
-        }
-    }
     var localNow by remember { mutableStateOf(ZonedDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -163,95 +158,81 @@ fun HomeScreen(
             if (selectedGenre == "Semua") viewModel.loadTrending(forceRefresh = true)
             else viewModel.search("$selectedGenre music hits")
         },
-        modifier = modifier.fillMaxSize().background(colors.background)
+        modifier = modifier.fillMaxSize()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = if (isV2) 4.dp else 16.dp)
+                .padding(top = 12.dp)
         ) {
             val timeContext = TimeContext.resolve(localNow, maghribTime)
             val unreadMail by MailboxManager.getInstance().unreadCount.collectAsState()
             val chatUnread by ChatManager.getInstance().mentionUnread.collectAsState()
             val notifUnread by NotifCenter.getInstance().unread.collectAsState()
 
-            if (isV2) {
-                V2UtilityBar(
-                    account = currentAccount,
-                    chatUnread = chatUnread,
-                    mailUnread = unreadMail,
-                    notifUnread = notifUnread,
-                    onNotifs = onOpenNotifications,
-                    onProfile = { showProfileMenu = true },
-                    onChat = onOpenChat,
-                    onMail = onOpenMailbox,
-                    onSettings = { showSettingsDialog = true },
-                    streak = streak,
-                    onStreak = { showStreak = true }
-                )
-                V2HomeHeader(
-                    greeting = S.period(timeContext.period),
-                    description = if (S.english) timeContext.descriptionEn else timeContext.descriptionId,
-                    hint = if (maghribStatus == MaghribManager.Status.NO_PERMISSION && localNow.hour in 16..18) S.maghribHomeHint else null
-                )
-            } else {
-                val greeting = S.period(timeContext.period)
-                val description = if (S.english) timeContext.descriptionEn else timeContext.descriptionId
-                val maghribHint = if (maghribStatus == MaghribManager.Status.NO_PERMISSION && localNow.hour in 16..18) S.maghribHomeHint else null
+            val greeting = S.period(timeContext.period)
+            val description = if (S.english) timeContext.descriptionEn else timeContext.descriptionId
+            val maghribHint = if (maghribStatus == MaghribManager.Status.NO_PERMISSION && localNow.hour in 16..18) S.maghribHomeHint else null
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Kapsul kaca berisi pintasan sosial dan kotak masuk.
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = greeting,
-                            style = Typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                            color = colors.textPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        StreakChip(streak, onClick = { showStreak = true })
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = description,
-                        style = Typography.bodyLarge,
-                        color = colors.textMuted
-                    )
-                    if (maghribHint != null) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = maghribHint,
-                            style = Typography.bodySmall,
-                            color = colors.textSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .nexGlass(CircleShape, GlassLevel.Regular)
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         ChatTopButton(unread = chatUnread, onClick = onOpenChat)
                         NotifTopButton(unread = notifUnread, onClick = onOpenNotifications)
                         DmTopButton(onClick = onOpenDm)
                         MailboxTopButton(unread = unreadMail, onClick = onOpenMailbox)
-                        Spacer(modifier = Modifier.weight(1f))
-                        AccountTopButton(account = currentAccount, onClick = { showProfileMenu = true })
                     }
+                    Spacer(modifier = Modifier.weight(1f))
+                    StreakChip(streak, onClick = { showStreak = true })
+                    Spacer(modifier = Modifier.width(10.dp))
+                    AccountTopButton(account = currentAccount, onClick = { showProfileMenu = true })
+                }
+                Spacer(modifier = Modifier.height(22.dp))
+                Text(
+                    text = greeting,
+                    style = Typography.headlineLarge.copy(fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp),
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = description,
+                    style = Typography.bodyLarge,
+                    color = colors.textSecondary
+                )
+                if (maghribHint != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = maghribHint,
+                        style = Typography.bodySmall,
+                        color = colors.textMuted
+                    )
                 }
             }
 
-            if (!isV2) {
-                DonateEntryCard(onClick = onOpenDonate)
-                FeedbackEntryCard(onClick = onOpenFeedback)
+            // Kartu utilitas kaca: dukung developer dan saran fitur berdampingan.
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DonateEntryCard(onClick = onOpenDonate, modifier = Modifier.weight(1f))
+                FeedbackEntryCard(onClick = onOpenFeedback, modifier = Modifier.weight(1f))
             }
             Spacer(modifier = Modifier.height(12.dp))
             LazyRow(
@@ -263,16 +244,10 @@ fun HomeScreen(
                     val isSelected = selectedGenre == genre
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(20.dp))
-                            .then(
-                                if (isV2 && isSelected) Modifier.background(
-                                    Brush.horizontalGradient(listOf(colors.accent, colors.accentAlt))
-                                ) else Modifier.background(if (isSelected) colors.textPrimary else colors.card)
-                            )
-                            .border(
-                                1.dp,
-                                if (isSelected) (if (isV2) colors.accent else colors.textPrimary) else colors.border,
-                                RoundedCornerShape(20.dp)
+                            .nexGlass(
+                                RoundedCornerShape(20.dp),
+                                if (isSelected) GlassLevel.Thick else GlassLevel.Thin,
+                                tint = if (isSelected) colors.accent else Color.Unspecified
                             )
                             .clickable {
                                 selectedGenre = genre
@@ -285,7 +260,7 @@ fun HomeScreen(
                             text = S.genreLabel(genre),
                             style = Typography.labelMedium.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
                             fontSize = 13.sp,
-                            color = if (isSelected) colors.background else colors.textPrimary
+                            color = if (isSelected) colors.accent else colors.textPrimary
                         )
                     }
                 }
@@ -408,15 +383,9 @@ fun HomeScreen(
                 }
 
                 LazyColumn(modifier = Modifier.fillMaxSize(), state = homeListState) {
-                    if (isV2) {
-                        picksBlock(this)
-                        favoritesBlock(this)
-                        playAgainBlock(this)
-                    } else {
-                        playAgainBlock(this)
-                        picksBlock(this)
-                        favoritesBlock(this)
-                    }
+                    playAgainBlock(this)
+                    picksBlock(this)
+                    favoritesBlock(this)
 
                     homeSections.forEachIndexed { sIndex, section ->
                         item(key = "header_${sIndex}_${section.title}") {
@@ -447,11 +416,6 @@ fun HomeScreen(
                         }
                     }
 
-                    if (isV2) {
-                        item(key = "v2_quick") {
-                            V2QuickRow(onDonate = onOpenDonate, onFeedback = onOpenFeedback)
-                        }
-                    }
                     item {
                         NexFooter()
                         Spacer(modifier = Modifier.height(96.dp))
@@ -469,11 +433,6 @@ fun HomeScreen(
                             onFavoriteClick = { viewModel.toggleFavorite(track) },
                             onMoreClick = { trackForPlaylist = track }
                         )
-                    }
-                    if (isV2) {
-                        item(key = "v2_quick_fallback") {
-                            V2QuickRow(onDonate = onOpenDonate, onFeedback = onOpenFeedback)
-                        }
                     }
                     item { Spacer(modifier = Modifier.height(100.dp)) }
                 }
@@ -563,7 +522,6 @@ fun YtmMusicCard(
     onDislike: (() -> Unit)? = null
 ) {
     val colors = NexrifyAppTheme.colors
-    val cardV2 = NexrifyAppTheme.isV2
 
     Column(
         modifier = modifier
@@ -576,8 +534,7 @@ fun YtmMusicCard(
         Box(
             modifier = Modifier
                 .size(144.dp)
-                .clip(RoundedCornerShape(if (cardV2) 26.dp else 12.dp))
-                .background(colors.card)
+                .nexGlass(RoundedCornerShape(24.dp), GlassLevel.Thin, floating = isPlaying)
         ) {
             AsyncImage(
                 model = track.highResThumbnailUrl,
@@ -644,25 +601,6 @@ fun YtmMusicCard(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        if (cardV2) {
-            Text(
-                text = track.artist.uppercase(),
-                style = Typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.accentAlt,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = track.title,
-                style = Typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        } else {
             Text(
                 text = track.title,
                 style = Typography.bodyMedium,
@@ -680,7 +618,6 @@ fun YtmMusicCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-        }
     }
 }
 
@@ -738,16 +675,6 @@ private fun HomeSectionHeader(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (NexrifyAppTheme.isV2) {
-                    Box(
-                        modifier = Modifier
-                            .width(4.dp)
-                            .height(22.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Brush.verticalGradient(listOf(colors.accent, colors.accentAlt)))
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                }
                 Text(
                     text = title,
                     style = Typography.titleLarge,
@@ -785,13 +712,7 @@ private fun PlayAgainTile(
     Row(
         modifier = modifier
             .height(58.dp)
-            .clip(RoundedCornerShape(if (NexrifyAppTheme.isV2) 29.dp else 14.dp))
-            .background(colors.card)
-            .border(
-                1.dp,
-                if (isPlaying) (if (NexrifyAppTheme.isV2) colors.accent else colors.textSecondary) else colors.border,
-                RoundedCornerShape(if (NexrifyAppTheme.isV2) 29.dp else 14.dp)
-            )
+            .nexGlass(RoundedCornerShape(20.dp), GlassLevel.Thin, tint = if (isPlaying) colors.accent else Color.Unspecified)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -837,9 +758,8 @@ private fun PickBanner(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(if (NexrifyAppTheme.isV2) 220.dp else 176.dp)
-            .clip(RoundedCornerShape(if (NexrifyAppTheme.isV2) 32.dp else 22.dp))
-            .background(colors.card)
+            .height(190.dp)
+            .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thin, floating = true)
             .combinedClickable(onClick = onPlay, onLongClick = onLongClick)
     ) {
         AsyncImage(
@@ -892,11 +812,7 @@ private fun PickBanner(
                 .padding(end = 16.dp, bottom = 16.dp)
                 .size(54.dp)
                 .clip(CircleShape)
-                .then(
-                    if (NexrifyAppTheme.isV2) Modifier.background(
-                        Brush.linearGradient(listOf(colors.accent, colors.accentAlt))
-                    ) else Modifier.background(PureWhite)
-                )
+                .background(Brush.linearGradient(listOf(colors.accent, colors.accentAlt)))
                 .clickable(onClick = onPlay),
             contentAlignment = Alignment.Center
         ) {
@@ -911,71 +827,50 @@ private fun PickBanner(
 }
 
 @Composable
-private fun DonateEntryCard(onClick: () -> Unit) {
+private fun DonateEntryCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = NexrifyAppTheme.colors
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clip(shape)
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Color(0x33F5C242), colors.card)
-                )
-            )
-            .border(1.dp, Color(0x55F5C242), shape)
+    val gold = Color(0xFFF5C242)
+    Column(
+        modifier = modifier
+            .nexGlass(RoundedCornerShape(24.dp), GlassLevel.Regular, tint = gold)
+            .glassTouchLight()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(14.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFFFFE9A0), Color(0xFFD9962B))
-                    )
-                ),
+                .background(Brush.linearGradient(listOf(Color(0xFFFFE9A0), Color(0xFFD9962B)))),
             contentAlignment = Alignment.Center
         ) {
             Icon(NexIcons.Crown, S.donateOpenCd, tint = Color(0xFF2A1B00), modifier = Modifier.size(20.dp))
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(S.donateTitle, style = Typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
-            Text(S.donateEntrySub, style = Typography.bodySmall, color = colors.textMuted)
-        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(S.donateTitle, style = Typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(S.donateEntrySub, style = Typography.bodySmall, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
-private fun FeedbackEntryCard(onClick: () -> Unit) {
+private fun FeedbackEntryCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val colors = NexrifyAppTheme.colors
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp)
-            .clip(shape)
-            .background(colors.card)
-            .border(1.dp, colors.border, shape)
+    Column(
+        modifier = modifier
+            .nexGlass(RoundedCornerShape(24.dp), GlassLevel.Regular)
+            .glassTouchLight()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(14.dp)
     ) {
         Box(
-            modifier = Modifier.size(38.dp).clip(CircleShape).background(colors.border),
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(colors.accent.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(NexIcons.Lightbulb, S.feedbackEntry, tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+            Icon(NexIcons.Lightbulb, S.feedbackEntry, tint = colors.accent, modifier = Modifier.size(20.dp))
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(S.feedbackEntry, style = Typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
-            Text(S.feedbackEntrySub, style = Typography.bodySmall, color = colors.textMuted)
-        }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(S.feedbackEntry, style = Typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(S.feedbackEntrySub, style = Typography.bodySmall, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -987,8 +882,6 @@ private fun ChatTopButton(unread: Int, onClick: () -> Unit) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(colors.card)
-                .border(1.dp, colors.border, CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
@@ -1020,7 +913,7 @@ private fun NotifTopButton(unread: Int, onClick: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
         Box(
-            modifier = Modifier.size(40.dp).clip(CircleShape).background(colors.card).border(1.dp, colors.border, CircleShape).clickable(onClick = onClick),
+            modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) { Icon(NexIcons.Bell, S.notifCenterTitle, tint = colors.textPrimary, modifier = Modifier.size(20.dp)) }
         if (unread > 0) {
@@ -1041,8 +934,6 @@ private fun DmTopButton(onClick: () -> Unit) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(colors.card)
-                .border(1.dp, colors.border, CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
@@ -1077,8 +968,6 @@ private fun MailboxTopButton(unread: Int, onClick: () -> Unit) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(colors.card)
-                .border(1.dp, colors.border, CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
@@ -1102,167 +991,5 @@ private fun MailboxTopButton(unread: Int, onClick: () -> Unit) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun V2HomeHeader(greeting: String, description: String, hint: String?) {
-    val colors = NexrifyAppTheme.colors
-    val shape = RoundedCornerShape(30.dp)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(shape)
-            .background(colors.card)
-            .border(1.dp, colors.border, shape)
-            .padding(horizontal = 20.dp, vertical = 18.dp)
-    ) {
-        Text(greeting, style = Typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(description, style = Typography.bodyLarge, color = colors.textMuted)
-        if (hint != null) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(hint, style = Typography.bodySmall, color = colors.textSecondary)
-        }
-    }
-}
-
-@Composable
-private fun V2UtilityBar(
-    account: UserAccount?,
-    chatUnread: Int,
-    mailUnread: Int,
-    notifUnread: Int,
-    onNotifs: () -> Unit,
-    onProfile: () -> Unit,
-    onChat: () -> Unit,
-    onMail: () -> Unit,
-    onSettings: () -> Unit,
-    streak: StreakInfo,
-    onStreak: () -> Unit
-) {
-    val colors = NexrifyAppTheme.colors
-    val shape = RoundedCornerShape(30.dp)
-    androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clip(shape)
-            .background(colors.surface)
-            .border(1.dp, colors.border, shape)
-    ) {
-        val roomForTitle = maxWidth >= 400.dp
-        val items: @Composable () -> Unit = {
-            StreakChip(streak, onClick = onStreak)
-            Spacer(modifier = Modifier.width(8.dp))
-            ChatTopButton(unread = chatUnread, onClick = onChat)
-            Spacer(modifier = Modifier.width(8.dp))
-            NotifTopButton(unread = notifUnread, onClick = onNotifs)
-            Spacer(modifier = Modifier.width(8.dp))
-            MailboxTopButton(unread = mailUnread, onClick = onMail)
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(colors.card)
-                    .border(1.dp, colors.border, CircleShape)
-                    .clickable(onClick = onSettings),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(NexIcons.Settings, contentDescription = S.cd("Settings"), tint = colors.textPrimary, modifier = Modifier.size(20.dp))
-            }
-        }
-        if (roomForTitle) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AccountTopButton(account = account, onClick = onProfile)
-                Spacer(modifier = Modifier.width(10.dp))
-                Text("Nexrify", style = Typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, maxLines = 1, softWrap = false, modifier = Modifier.weight(1f))
-                items()
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                AccountTopButton(account = account, onClick = onProfile)
-                Spacer(modifier = Modifier.width(10.dp))
-                items()
-            }
-        }
-    }
-}
-
-@Composable
-private fun V2QuickRow(onDonate: () -> Unit, onFeedback: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        V2QuickTile(
-            title = S.donateTitle,
-            sub = S.donateEntrySub,
-            icon = NexIcons.Crown,
-            gold = true,
-            onClick = onDonate,
-            modifier = Modifier.weight(1f)
-        )
-        V2QuickTile(
-            title = S.feedbackEntry,
-            sub = S.feedbackEntrySub,
-            icon = NexIcons.Lightbulb,
-            gold = false,
-            onClick = onFeedback,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun V2QuickTile(
-    title: String,
-    sub: String,
-    icon: ImageVector,
-    gold: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val colors = NexrifyAppTheme.colors
-    val shape = RoundedCornerShape(26.dp)
-    val goldColor = Color(0xFFF5C242)
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(
-                if (gold) Brush.linearGradient(listOf(goldColor.copy(alpha = 0.26f), colors.card))
-                else Brush.linearGradient(listOf(colors.accent.copy(alpha = 0.20f), colors.card))
-            )
-            .border(1.dp, if (gold) goldColor.copy(alpha = 0.45f) else colors.border, shape)
-            .clickable(onClick = onClick)
-            .padding(16.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(
-                    if (gold) Brush.linearGradient(
-                        listOf(Color(0xFFFFE9A0), Color(0xFFD9962B))
-                    ) else Brush.linearGradient(listOf(colors.accent, colors.accentAlt))
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                icon,
-                contentDescription = title,
-                tint = if (gold) Color(0xFF2A1B00) else colors.background,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(title, style = Typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(sub, style = Typography.bodySmall, color = colors.textMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
