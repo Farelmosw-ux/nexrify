@@ -63,7 +63,7 @@ fun DmSharePicker(onSend: suspend (DmConversation) -> String?, onDismiss: () -> 
         onDispose { dms.watchInbox(false) }
     }
     val targets = inbox.filter { !it.request && !it.note }
-    ModalBottomSheet(
+    NexModalSheet(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
