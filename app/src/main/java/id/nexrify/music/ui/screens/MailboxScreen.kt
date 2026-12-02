@@ -64,7 +64,7 @@ fun MailboxScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     LaunchedEffect(Unit) { mailbox.refresh() }
 
-    Column(modifier = modifier.fillMaxSize().background(colors.background).padding(top = 8.dp)) {
+    Column(modifier = modifier.fillMaxSize().padding(top = 8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically
