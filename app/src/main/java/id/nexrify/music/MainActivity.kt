@@ -110,6 +110,9 @@ import id.nexrify.music.ui.theme.FredokaFontFamily
 import id.nexrify.music.data.model.Track
 import id.nexrify.music.ui.components.FullPlayerSheet
 import id.nexrify.music.ui.components.MiniPlayer
+import id.nexrify.music.ui.components.NavTabItem
+import id.nexrify.music.ui.components.NexAmbientBackdrop
+import id.nexrify.music.ui.components.NexFloatingNavBar
 import id.nexrify.music.ui.navigation.Screen
 import id.nexrify.music.ui.screens.HomeScreen
 import id.nexrify.music.ui.screens.LibraryScreen
@@ -334,7 +337,7 @@ class MainActivity : ComponentActivity() {
                 LocalStrings provides strings,
                 androidx.compose.ui.platform.LocalDensity provides adaptiveDensity
             ) {
-                NexrifyTheme(themeMode = themeMode, themeStyle = viewModel.themeStyle.collectAsState().value) {
+                NexrifyTheme(themeMode = themeMode) {
                     Box(Modifier.fillMaxSize()) {
                         crashReport?.let { report ->
                             CrashReportDialog(report = report, onClose = { CrashReporter.clear(appContext); crashReport = null })
@@ -495,159 +498,29 @@ fun MainAppScreen(viewModel: MusicViewModel) {
     val showNav = currentRoute?.startsWith(Screen.SearchPage.BASE) != true && currentRoute != "mailbox" && currentRoute != "donate" && currentRoute != "feedback" && currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        NexAmbientBackdrop()
         Scaffold(
-            containerColor = colors.background,
+            containerColor = Color.Transparent,
             bottomBar = {
-                val themeStyle by id.nexrify.music.data.settings.SettingsManager.getInstance().themeStyle.collectAsState()
-                val glassNavigation = themeStyle == id.nexrify.music.data.settings.ThemeStyle.LIQUID_GLASS || themeStyle == id.nexrify.music.data.settings.ThemeStyle.LIQUID_GLASS_V2
-                val glassNavigationV2 = themeStyle == id.nexrify.music.data.settings.ThemeStyle.LIQUID_GLASS_V2
                 if (showNav) {
-                    if (glassNavigation) {
-                        val navItems = Screen.bottomNavItems
-                        val selectedIndex = navItems.indexOfFirst { currentRoute == it.route }.coerceAtLeast(0)
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
-                                .height(if (glassNavigationV2) 74.dp else 68.dp)
-                                .clip(RoundedCornerShape(if (glassNavigationV2) 30.dp else 24.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        if (colors.isDark) {
-                                            listOf(
-                                                colors.card.copy(alpha = if (glassNavigationV2) 0.72f else 0.80f),
-                                                colors.surface.copy(alpha = if (glassNavigationV2) 0.66f else 0.76f),
-                                                colors.background.copy(alpha = if (glassNavigationV2) 0.82f else 0.88f)
-                                            )
-                                        } else {
-                                            listOf(
-                                                Color.White.copy(alpha = if (glassNavigationV2) 0.78f else 0.86f),
-                                                colors.card.copy(alpha = if (glassNavigationV2) 0.70f else 0.78f),
-                                                colors.surface.copy(alpha = if (glassNavigationV2) 0.84f else 0.90f)
-                                            )
-                                        }
-                                    )
-                                )
-                                .border(1.dp, colors.border.copy(alpha = if (glassNavigationV2) 0.92f else 0.72f), RoundedCornerShape(if (glassNavigationV2) 30.dp else 24.dp))
-                                .pointerInput(currentRoute, navItems.size) {
-                                    var dragDistance = 0f
-                                    detectHorizontalDragGestures(
-                                        onHorizontalDrag = { _, amount -> dragDistance += amount },
-                                        onDragEnd = {
-                                            if (kotlin.math.abs(dragDistance) > 55f) {
-                                                val next = (selectedIndex + if (dragDistance < 0f) 1 else -1).coerceIn(0, navItems.lastIndex)
-                                                navItems.getOrNull(next)?.let { target ->
-                                                    navController.navigate(target.route) {
-                                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                                        launchSingleTop = true
-                                                        restoreState = true
-                                                    }
-                                                }
-                                            }
-                                            dragDistance = 0f
-                                        }
-                                    )
-                                }
-                        ) {
-                            // Fine lens reflections: translucent highlights, not a solid blue tint.
-                            Box(
-                                Modifier.fillMaxWidth().height(if (glassNavigationV2) 13.dp else 8.dp)
-                                    .align(Alignment.TopCenter)
-                                    .background(Brush.horizontalGradient(listOf(Color.Transparent, colors.textPrimary.copy(alpha = if (colors.isDark) 0.10f else 0.30f), Color.Transparent)))
-                                    .blur(if (Build.VERSION.SDK_INT >= 33) if (glassNavigationV2) 18.dp else 12.dp else 4.dp)
-                            )
-                            val itemWidth = maxWidth / navItems.size
-                            val indicatorOffset by animateDpAsState(
-                                targetValue = itemWidth * selectedIndex,
-                                label = "glass-navigation-indicator"
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = indicatorOffset)
-                                    .width(itemWidth)
-                                    .fillMaxSize()
-                                    .padding(if (glassNavigationV2) 4.dp else 5.dp)
-                                    .clip(RoundedCornerShape(if (glassNavigationV2) 25.dp else 19.dp))
-                                    .background(
-                                        Brush.verticalGradient(
-                                            if (colors.isDark) listOf(
-                                                colors.textPrimary.copy(alpha = if (glassNavigationV2) 0.20f else 0.15f),
-                                                colors.card.copy(alpha = if (glassNavigationV2) 0.52f else 0.44f),
-                                                colors.textPrimary.copy(alpha = if (glassNavigationV2) 0.10f else 0.07f)
-                                            ) else listOf(
-                                                Color.White.copy(alpha = if (glassNavigationV2) 0.86f else 0.78f),
-                                                colors.card.copy(alpha = if (glassNavigationV2) 0.74f else 0.64f),
-                                                Color.White.copy(alpha = if (glassNavigationV2) 0.50f else 0.40f)
-                                            )
-                                        )
-                                    )
-                                    .border(1.dp, colors.border.copy(alpha = if (glassNavigationV2) 0.95f else 0.78f), RoundedCornerShape(if (glassNavigationV2) 25.dp else 19.dp))
-                            ) {
-                                Box(
-                                    Modifier.fillMaxWidth().height(if (glassNavigationV2) 11.dp else 7.dp)
-                                        .padding(horizontal = 12.dp)
-                                        .align(Alignment.TopCenter)
-                                        .background(Brush.horizontalGradient(listOf(Color.Transparent, colors.textPrimary.copy(alpha = if (colors.isDark) 0.16f else 0.32f), Color.Transparent)))
-                                        .blur(if (Build.VERSION.SDK_INT >= 33) 12.dp else 4.dp)
-                                )
-                            }
-                            Row(Modifier.fillMaxSize()) {
-                                navItems.forEach { screen ->
-                                    val selected = currentRoute == screen.route
-                                    Column(
-                                        modifier = Modifier.weight(1f).fillMaxSize()
-                                            .clickable {
-                                                navController.navigate(screen.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = screen.icon,
-                                            contentDescription = screen.title(S),
-                                            tint = if (selected) colors.textPrimary else colors.textMuted
-                                        )
-                                        Spacer(Modifier.height(3.dp))
-                                        Text(
-                                            screen.title(S),
-                                            color = if (selected) colors.textPrimary else colors.textMuted,
-                                            fontSize = 10.sp,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        NavigationBar(containerColor = colors.background, tonalElevation = 0.dp) {
-                            Screen.bottomNavItems.forEach { screen ->
-                                val selected = currentRoute == screen.route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        navController.navigate(screen.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    },
-                                    icon = { Icon(imageVector = screen.icon, contentDescription = screen.title(S)) },
-                                    label = { Text(screen.title(S)) },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = colors.textPrimary,
-                                        selectedTextColor = colors.textPrimary,
-                                        unselectedIconColor = colors.textMuted,
-                                        unselectedTextColor = colors.textMuted,
-                                        indicatorColor = colors.card
-                                    )
-                                )
-                            }
+                    val navItems = Screen.bottomNavItems.map { NavTabItem(it.route, it.title(S), it.icon, it.icon) }
+                    val navigateTo: (String) -> Unit = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
                         }
                     }
+                    NexFloatingNavBar(
+                        items = navItems,
+                        currentRoute = currentRoute ?: "",
+                        onNavigate = navigateTo,
+                        onSwipe = { direction ->
+                            val index = Screen.bottomNavItems.indexOfFirst { currentRoute == it.route }.coerceAtLeast(0)
+                            Screen.bottomNavItems.getOrNull((index + direction).coerceIn(0, Screen.bottomNavItems.lastIndex))
+                                ?.let { navigateTo(it.route) }
+                        }
+                    )
                 }
             }
         ) { innerPadding ->
