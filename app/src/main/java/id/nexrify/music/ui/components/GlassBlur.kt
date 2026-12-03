@@ -59,3 +59,9 @@ fun GlassWindowBlur(radius: Dp = 24.dp) {
         }
     }
 }
+
+/**
+ * Tinggi area bawah yang ditutupi navbar kaca. Di gaya Glass konten layar digambar sampai ke dasar layar
+ * (supaya terlihat diburamkan di bawah navbar dan mini player), jadi daftar perlu ruang kosong sebesar ini di ujungnya.
+ */
+val LocalContentBottomInset = compositionLocalOf { 0.dp }
