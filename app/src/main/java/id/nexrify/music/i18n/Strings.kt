@@ -81,6 +81,12 @@ class Strings(val english: Boolean) {
     fun subQualityDesc(sub: id.nexrify.music.data.settings.AudioSubQuality) = t(sub.subtitleId, sub.subtitleEn)
     val streamQualityTitle get() = t("Kualitas Audio Streaming", "Streaming Audio Quality")
     val downloadQualityDefaultTitle get() = t("Kualitas Download Default", "Default Download Quality")
+    val themeStyleTitle get() = t("Gaya tema", "Theme style")
+    val chooseThemeStyle get() = t("Pilih gaya tema", "Choose theme style")
+    val themeStyleNormal get() = t("Normal", "Normal")
+    val themeStyleNormalDesc get() = t("Tampilan asli Nexrify: monokrom, datar, hemat baterai", "Original Nexrify look: monochrome, flat, battery friendly")
+    val themeStyleGlass get() = t("Liquid Glass", "Liquid Glass")
+    val themeStyleGlassDesc get() = t("Panel kaca transparan dengan efek blur dan tata letak khusus", "Transparent glass panels with blur and a dedicated layout")
     val chooseThemeMode get() = t("Pilih tema tampilan", "Choose appearance")
     val selected get() = t("Dipilih", "Selected")
 
