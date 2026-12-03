@@ -113,6 +113,7 @@ import id.nexrify.music.ui.components.MiniPlayer
 import id.nexrify.music.ui.components.NavTabItem
 import id.nexrify.music.ui.components.NexAmbientBackdrop
 import id.nexrify.music.ui.components.glassBlurSource
+import id.nexrify.music.ui.screens.ProfileScreen
 import id.nexrify.music.ui.components.nexAmbientBackdrop
 import id.nexrify.music.ui.components.NexFloatingNavBar
 import id.nexrify.music.ui.navigation.Screen
@@ -709,7 +710,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                         LibraryScreen(viewModel = viewModel)
                     }
                     composable(Screen.Profile.route) {
-                        id.nexrify.music.ui.screens.ProfileScreen(
+                        ProfileScreen(
                             viewModel = viewModel,
                             onOpenChat = { navController.navigate("chat?seq=0") },
                             onOpenNotifications = { navController.navigate("notifications") },
