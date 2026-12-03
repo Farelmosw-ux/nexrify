@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -50,6 +52,10 @@ fun MiniPlayer(
     onDismiss: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    if (!NexrifyAppTheme.isGlass) {
+        NormalMiniPlayer(track, isPlaying, isLoading, progress, onPlayPauseClick, onSkipNextClick, onClick, onDismiss, modifier)
+        return
+    }
     val colors = NexrifyAppTheme.colors
     val shape = RoundedCornerShape(26.dp)
 
@@ -57,7 +63,7 @@ fun MiniPlayer(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 4.dp)
-            .nexGlass(shape, GlassLevel.Thick, floating = true)
+            .nexGlass(shape, GlassLevel.Thick, floating = true, backdropBlur = true)
             .glassTouchLight()
             .clickable { onClick() }
     ) {
@@ -182,6 +188,101 @@ fun MiniPlayer(
                     .height(2.5.dp)
                     .background(Brush.horizontalGradient(listOf(colors.accent, colors.accentAlt)))
             )
+        }
+    }
+}
+
+/** Mini player gaya NORMAL (tata letak asli ori): kartu datar, garis progres 2dp di atas, tombol ikon polos. */
+@Composable
+private fun NormalMiniPlayer(
+    track: Track,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    progress: Float,
+    onPlayPauseClick: () -> Unit,
+    onSkipNextClick: () -> Unit,
+    onClick: () -> Unit,
+    onDismiss: (() -> Unit)?,
+    modifier: Modifier
+) {
+    val colors = NexrifyAppTheme.colors
+    val shape = RoundedCornerShape(17.dp)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(colors.card)
+            .border(1.dp, colors.border, shape)
+            .clickable { onClick() }
+    ) {
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth().height(2.dp),
+            color = colors.textPrimary,
+            trackColor = colors.border
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AsyncImage(
+                model = track.highResThumbnailUrl,
+                contentDescription = track.title,
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = track.title,
+                    style = Typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = track.artist,
+                    style = Typography.bodyMedium,
+                    color = colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (isLoading) {
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = colors.textPrimary, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                }
+            } else {
+                IconButton(onClick = onPlayPauseClick) {
+                    Icon(
+                        painter = if (isPlaying) painterResource(R.drawable.ic_nexrify_pause) else painterResource(R.drawable.ic_nexrify_play),
+                        contentDescription = if (isPlaying) S.cd("Pause") else S.cd("Play"),
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+            IconButton(onClick = onSkipNextClick) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_nexrify_fast_forward),
+                    contentDescription = S.cd("Next"),
+                    tint = colors.textPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            if (onDismiss != null) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = NexIcons.KeyboardArrowDown,
+                        contentDescription = S.cd("Collapse"),
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
         }
     }
 }
