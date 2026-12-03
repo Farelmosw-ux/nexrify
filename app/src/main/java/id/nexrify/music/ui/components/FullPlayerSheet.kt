@@ -37,6 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +92,10 @@ fun FullPlayerSheet(
     var showQueue by remember { mutableStateOf(false) }
     var isLyricsExpanded by remember { mutableStateOf(false) }
     var showSongComments by remember { mutableStateOf(false) }
+    // Menu titik tiga (popover ala iPhone) + permintaan aksi cepat ke PlayerQuickActions
+    var showMoreMenu by remember { mutableStateOf(false) }
+    var moreAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var quickRequest by remember { mutableStateOf<PlayerQuickRequest?>(null) }
 
     // Mode Pemutar: NORMAL (seperti foto ke-2) vs POSTER_LIVE (TikTok/Auralys Live Poster)
     var visualMode by remember { mutableStateOf(PlayerVisualMode.NORMAL) }
@@ -505,6 +511,23 @@ fun FullPlayerSheet(
                         modifier = Modifier.size(28.dp)
                     )
                 }
+
+                IconButton(
+                    onClick = { showMoreMenu = true },
+                    modifier = Modifier
+                        .size(44.dp)
+                        .onGloballyPositioned { c ->
+                            val p = c.positionInRoot()
+                            moreAnchor = androidx.compose.ui.geometry.Offset(p.x + c.size.width / 2f, p.y + c.size.height / 2f)
+                        }
+                ) {
+                    Icon(
+                        imageVector = NexIcons.MoreHoriz,
+                        contentDescription = S.menuMore,
+                        tint = colors.textMuted,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -622,7 +645,9 @@ fun FullPlayerSheet(
             PlayerQuickActions(
                 track = track,
                 viewModel = viewModel,
-                onAddToPlaylist = { showAddToPlaylist = true }
+                onAddToPlaylist = { showAddToPlaylist = true },
+                request = quickRequest,
+                onRequestHandled = { quickRequest = null }
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -670,6 +695,30 @@ fun FullPlayerSheet(
             Text(S.songComments, style = Typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
         }
     }
+    PlayerMoreMenu(
+        visible = showMoreMenu,
+        anchor = moreAnchor,
+        track = track,
+        viewModel = viewModel,
+        onDismiss = { showMoreMenu = false },
+        onFavorite = onFavoriteClick,
+        onAddToPlaylist = { showAddToPlaylist = true },
+        onQuick = { quickRequest = it },
+        onPoster = {
+            visualMode = PlayerVisualMode.POSTER_LIVE
+            scope.launch { scrollState.animateScrollTo(0) }
+        },
+        onTogether = { id.nexrify.music.data.mubar.MubarManager.getInstance().openSheet() },
+        onCopyLink = {
+            runCatching {
+                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("link", track.url))
+                NexNotifier.success(S.menuLinkCopied, S.menuCopyLink)
+            }
+        },
+        onComments = { showSongComments = true },
+        onQueue = { showQueue = true }
+    )
     }
 
     if (showAddToPlaylist) {
