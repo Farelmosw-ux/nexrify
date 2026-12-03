@@ -71,6 +71,7 @@ import id.nexrify.music.data.settings.AudioSubQuality
 import id.nexrify.music.data.settings.AppLanguage
 import id.nexrify.music.data.settings.SettingsManager
 import id.nexrify.music.data.settings.ThemeMode
+import id.nexrify.music.data.settings.ThemeStyle
 import id.nexrify.music.data.account.AccountManager
 import id.nexrify.music.data.donate.DonateManager
 import id.nexrify.music.ui.theme.NexrifyAppTheme
@@ -112,6 +113,8 @@ fun SettingsDialog(
     val scope = rememberCoroutineScope()
     val settingsManager = remember { SettingsManager.getInstance() }
     val currentTheme by settingsManager.themeMode.collectAsState()
+    val currentThemeStyle by settingsManager.themeStyle.collectAsState()
+    var showThemeStylePicker by remember { mutableStateOf(false) }
     val currentQuality by settingsManager.audioQuality.collectAsState()
     val currentSub by settingsManager.audioSubQuality.collectAsState()
     val downloadSub by settingsManager.downloadSubQuality.collectAsState()
@@ -166,6 +169,15 @@ fun SettingsDialog(
         onDismiss = { showDownloadPicker = false },
         closeOnSelect = false
     )
+    if (showThemeStylePicker) SelectDialog(
+        title = S.chooseThemeStyle,
+        options = listOf(ThemeStyle.NORMAL to S.themeStyleNormal, ThemeStyle.LIQUID_GLASS to S.themeStyleGlass),
+        descriptions = mapOf(ThemeStyle.NORMAL to S.themeStyleNormalDesc, ThemeStyle.LIQUID_GLASS to S.themeStyleGlassDesc),
+        selected = currentThemeStyle,
+        onSelect = { settingsManager.setThemeStyle(it); showThemeStylePicker = false },
+        onDismiss = { showThemeStylePicker = false }
+    )
+
     if (showThemeModePicker) SelectDialog(
         title = S.chooseThemeMode,
         options = listOf(ThemeMode.SYSTEM to S.themeSystem, ThemeMode.DARK to S.themeDark, ThemeMode.LIGHT to S.themeLight),
@@ -249,6 +261,11 @@ fun SettingsDialog(
                         NexIcons.Palette, S.themeTitle,
                         when (currentTheme) { ThemeMode.SYSTEM -> S.themeSystem; ThemeMode.DARK -> S.themeDark; ThemeMode.LIGHT -> S.themeLight }
                     ) { showThemeModePicker = true }
+                    SettingsRowDivider()
+                    SettingsSelectRow(
+                        NexIcons.Palette, S.themeStyleTitle,
+                        if (currentThemeStyle == ThemeStyle.NORMAL) S.themeStyleNormal else S.themeStyleGlass
+                    ) { showThemeStylePicker = true }
                     SettingsRowDivider()
                     SettingsSelectRow(
                         NexIcons.Translate, S.languageTitle,
