@@ -70,6 +70,10 @@ class MusicCapsuleController(
 
     private var root: FrameLayout? = null
     private var params: WindowManager.LayoutParams? = null
+    /** Jendela kapsul berbentuk Dialog overlay: blur latarnya terbatas pada area jendela (bukan seluruh layar). */
+    private var dialog: android.app.Dialog? = null
+    private var cornerTop = 0f
+    private var cornerBottom = 0f
     private var expanded = false
     private var attached = false
     private var destroyed = false
@@ -255,7 +259,8 @@ class MusicCapsuleController(
             title = "NexrifyCapsule"
         }
         try {
-            windowManager.addView(view, lp)
+            val host = createBlurHost(view, lp)
+            if (host != null) dialog = host else windowManager.addView(view, lp)
             liveViews.add(view)
             attachedAt = SystemClock.uptimeMillis()
             root = view
@@ -276,6 +281,8 @@ class MusicCapsuleController(
             handler.post(ticker)
         } catch (_: Exception) {
             // Izin dicabut atau window ditolak sistem: diam saja, coba lagi di refresh berikutnya.
+            try { dialog?.dismiss() } catch (_: Exception) {}
+            dialog = null
             root = null
             params = null
             attached = false
@@ -294,6 +301,8 @@ class MusicCapsuleController(
 
     /** Buang semua tampilan kapsul yang pernah dipasang, bukan hanya yang terakhir. */
     private fun removeAllViews() {
+        dialog?.let { d -> try { d.dismiss() } catch (_: Exception) {} }
+        dialog = null
         val toRemove = liveViews.toList()
         liveViews.clear()
         toRemove.forEach { v ->
@@ -789,7 +798,7 @@ class MusicCapsuleController(
         }
         artView.invalidateOutline()
         try {
-            windowManager.updateViewLayout(view, lp)
+            applyLayout(view, lp)
         } catch (_: Exception) {
         }
         bind()
@@ -836,7 +845,7 @@ class MusicCapsuleController(
         lp.x = if (expanded) 0 else x.coerceIn(-maxX, maxX)
         val minY = if (expanded) 0 else minCollapsedY()
         lp.y = y.coerceIn(minY, (m.heightPixels - h).coerceAtLeast(minY))
-        try { windowManager.updateViewLayout(view, lp) } catch (_: Exception) {}
+        try { applyLayout(view, lp) } catch (_: Exception) {}
     }
 
     private fun collapsedWidth(): Int {
@@ -850,7 +859,10 @@ class MusicCapsuleController(
     }
 
     private fun setCorners(top: Float, bottom: Float) {
+        cornerTop = top
+        cornerBottom = bottom
         background.cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+        dialog?.window?.decorView?.invalidateOutline()
     }
 
     /** True bila tema Liquid Glass aktif: kapsul memakai material kaca smoky, bukan hitam solid. */
@@ -873,8 +885,11 @@ class MusicCapsuleController(
             updateWindowBlur(false)
             return
         }
-        val blurOk = windowBlurAvailable()
-        background.setColor(if (blurOk) 0x66141414 else 0xE6141414.toInt())
+        // Blur memakai Window.setBackgroundBlurRadius pada jendela Dialog kapsul, jadi hanya area kapsul yang buram.
+        // (FLAG_BLUR_BEHIND memburamkan seluruh layar, jangan dipakai.) Tanpa host Dialog / tanpa dukungan blur,
+        // latar dibuat lebih pekat supaya teks tetap terbaca.
+        val blurOk = dialog != null && windowBlurAvailable()
+        background.setColor(if (blurOk) 0x66141414 else 0xE0141414.toInt())
         background.setStroke(dp(1).coerceAtLeast(1), 0x38FFFFFF)
         updateWindowBlur(blurOk)
     }
@@ -890,20 +905,70 @@ class MusicCapsuleController(
 
     private fun updateWindowBlur(enabled: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        val lp = params ?: return
-        val view = root ?: return
-        val has = (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
-        if (enabled == has) return
-        if (enabled) {
-            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-            lp.blurBehindRadius = dp(28)
-        } else {
-            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-            lp.blurBehindRadius = 0
-        }
         try {
-            windowManager.updateViewLayout(view, lp)
+            dialog?.window?.setBackgroundBlurRadius(if (enabled) dp(28) else 0)
         } catch (_: Exception) {
+        }
+    }
+
+    /** Terapkan perubahan posisi/ukuran jendela, baik lewat Dialog maupun WindowManager langsung. */
+    private fun applyLayout(view: View, lp: WindowManager.LayoutParams) {
+        val d = dialog
+        if (d != null) {
+            d.window?.attributes = lp
+            d.window?.decorView?.invalidateOutline()
+        } else {
+            windowManager.updateViewLayout(view, lp)
+        }
+    }
+
+    /**
+     * Pasang kapsul di jendela Dialog bertipe overlay supaya bisa memakai Window.setBackgroundBlurRadius,
+     * yang memburamkan latar hanya di area jendela kapsul. Mengembalikan null kalau tidak didukung / gagal,
+     * lalu pemanggil memakai WindowManager biasa tanpa blur.
+     */
+    private fun createBlurHost(view: FrameLayout, lp: WindowManager.LayoutParams): android.app.Dialog? {
+        if (!USE_CAPSULE_BLUR || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !windowBlurAvailable()) return null
+        var d: android.app.Dialog? = null
+        return try {
+            val themed = android.view.ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar)
+            val dlg = CapsuleDialog(themed) { if (expanded) setExpanded(false) }
+            d = dlg
+            dlg.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+            dlg.setCancelable(false)
+            dlg.setCanceledOnTouchOutside(false)
+            dlg.setContentView(
+                view,
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            )
+            val w = dlg.window ?: throw IllegalStateException("Dialog tanpa window")
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            w.attributes = lp
+            val decor = w.decorView
+            decor.setPadding(0, 0, 0, 0)
+            decor.elevation = 0f
+            // Potong blur dan isi mengikuti bentuk kapsul (pil / panel penuh dengan sudut bawah membulat).
+            decor.outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    val t = cornerTop
+                    val b = cornerBottom
+                    val path = android.graphics.Path()
+                    path.addRoundRect(
+                        0f, 0f, v.width.toFloat(), v.height.toFloat(),
+                        floatArrayOf(t, t, t, t, b, b, b, b),
+                        android.graphics.Path.Direction.CW
+                    )
+                    outline.setPath(path)
+                }
+            }
+            decor.clipToOutline = true
+            w.setBackgroundBlurRadius(dp(28))
+            dlg.show()
+            dlg
+        } catch (_: Exception) {
+            try { d?.dismiss() } catch (_: Exception) {}
+            (view.parent as? ViewGroup)?.removeView(view)
+            null
         }
     }
 
@@ -915,6 +980,8 @@ class MusicCapsuleController(
     }
 
     companion object {
+        /** Blur latar kapsul lewat jendela Dialog (hanya area kapsul). Matikan untuk kembali ke latar pekat tanpa blur. */
+        private const val USE_CAPSULE_BLUR = true
         private const val COLLAPSED_HEIGHT_DP = 38
         private const val COLLAPSED_ART_DP = 28
         private const val COLLAPSED_TOP_MARGIN_DP = 6
@@ -930,5 +997,16 @@ class MusicCapsuleController(
 
         fun canDrawOverlays(context: Context): Boolean =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(context)
+    }
+}
+
+/** Dialog overlay tanpa dim; ketukan di luar kapsul dilaporkan supaya panel yang terbuka bisa menutup. */
+private class CapsuleDialog(
+    context: Context,
+    private val onOutside: () -> Unit
+) : android.app.Dialog(context) {
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_OUTSIDE) onOutside()
+        return false
     }
 }
