@@ -39,7 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import id.nexrify.music.ui.theme.NexrifyAppTheme
+import id.nexrify.music.ui.theme.GlassTokens
 import kotlin.math.abs
 
 data class NavTabItem(
@@ -58,8 +58,6 @@ fun NexFloatingNavBar(
     modifier: Modifier = Modifier,
     onSwipe: ((Int) -> Unit)? = null
 ) {
-    val colors = NexrifyAppTheme.colors
-
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -71,7 +69,7 @@ fun NexFloatingNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(66.dp)
-                .nexGlass(CircleShape, GlassLevel.Thick, floating = true, backdropBlur = true)
+                .nexGlass(CircleShape, GlassLevel.Thick, floating = true, backdropBlur = true, material = true)
                 .glassTouchLight()
                 .pointerInput(items.size) {
                     var drag = 0f
@@ -107,7 +105,7 @@ fun NexFloatingNavBar(
                     label = "navPillWidth"
                 )
                 val contentColor by animateColorAsState(
-                    targetValue = if (isSelected) colors.textPrimary else colors.textMuted,
+                    targetValue = if (isSelected) GlassTokens.Primary else GlassTokens.Secondary,
                     label = "navContentColor"
                 )
 
@@ -117,7 +115,10 @@ fun NexFloatingNavBar(
                         .height(50.dp)
                         .width(pillWidth)
                         .then(
-                            if (isSelected) Modifier.nexGlass(CircleShape, GlassLevel.Regular, tint = colors.accent)
+                            if (isSelected) Modifier
+                                .clip(CircleShape)
+                                .background(GlassTokens.ActiveIndicator)
+                                .border(0.75.dp, GlassTokens.Border, CircleShape)
                             else Modifier.clip(CircleShape)
                         )
                         .clickable(
@@ -133,7 +134,7 @@ fun NexFloatingNavBar(
                                 .padding(top = 9.dp, end = 12.dp)
                                 .size(9.dp)
                                 .clip(CircleShape)
-                                .background(colors.accent)
+                                .background(GlassTokens.Primary)
                         )
                     }
                     Row(
@@ -144,7 +145,7 @@ fun NexFloatingNavBar(
                         Icon(
                             imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
                             contentDescription = item.label,
-                            tint = if (isSelected) colors.accent else contentColor,
+                            tint = if (isSelected) GlassTokens.Primary else contentColor,
                             modifier = Modifier.size(21.dp)
                         )
                         if (isSelected) {
