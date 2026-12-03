@@ -1,5 +1,8 @@
 package id.nexrify.music.ui.components
 
+import android.content.Context
+import android.os.Build
+import android.view.WindowManager
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -43,6 +47,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import id.nexrify.music.ui.theme.GlassTokens
 import id.nexrify.music.ui.theme.NexrifyAppTheme
 import id.nexrify.music.ui.theme.LocalThemeStyle
 import id.nexrify.music.data.settings.ThemeStyle
@@ -50,14 +55,15 @@ import id.nexrify.music.data.settings.ThemeStyle
 /**
  * Nexrify Liquid Glass.
  *
- * Material kaca dibuat dari lapisan gradien, bukan dari blur per komponen, supaya ringan di HP kelas menengah
- * dan bawah (tanpa RenderEffect, tanpa offscreen buffer). Tiap panel punya:
- *  1. dasar translusen yang sedikit lebih gelap di bawah (kesan tebal),
- *  2. wash warna aksen dari sudut kiri atas (pantulan lingkungan),
- *  3. kilau spekular tipis di bagian atas,
- *  4. garis tepi tipis dengan gradasi terang ke redup,
- *  5. bayangan lembut untuk komponen yang melayang.
- * Latar yang "dibiaskan" kaca datang dari [NexAmbientBackdrop].
+ * Kaca HANYA untuk komponen yang memang membutuhkan material kaca (Mini Player, Floating Bottom Nav,
+ * indikator nav aktif, bottom sheet, floating capsule, kontrol musik melayang, dialog tertentu). Komponen
+ * ini memanggil [nexGlass] dengan `material = true`. Pemanggil lain (kartu, kolom input, chip, dsb.) tetap
+ * memakai tampilan asli Nexrify (permukaan datar dari warna tema asli) di gaya apa pun.
+ *
+ * Material kaca (token di [GlassTokens]): blur latar nyata 28dp lewat Haze, permukaan smoky translusen,
+ * border putih tipis, pantulan putih sangat halus, bayangan hitam lembut, noise minimal. Tanpa warna aksen:
+ * warna kaca datang dari konten di belakangnya. Bila blur tidak tersedia (Android < 12 atau tidak ada sumber
+ * blur), permukaan jatuh balik ke translusen yang sedikit lebih pekat supaya kontras tetap nyaman.
  */
 enum class GlassLevel(val dark: Float, val light: Float) {
     /** Kartu info ringan di atas konten. */
@@ -68,20 +74,29 @@ enum class GlassLevel(val dark: Float, val light: Float) {
     Thick(0.82f, 0.90f)
 }
 
+/** True bila komponen kaca boleh memakai material kaca (gaya Liquid Glass aktif). */
+@Composable
+fun isLiquidGlassActive(): Boolean = LocalThemeStyle.current == ThemeStyle.LIQUID_GLASS
+
 fun Modifier.nexGlass(
     shape: Shape = RoundedCornerShape(24.dp),
     level: GlassLevel = GlassLevel.Regular,
-    tint: Color = Color.Unspecified,
+    @Suppress("UNUSED_PARAMETER") tint: Color = Color.Unspecified,
     floating: Boolean = false,
-    backdropBlur: Boolean = false
+    backdropBlur: Boolean = false,
+    material: Boolean = false,
+    /** Kontainer ini hidup di jendela sendiri (sheet/dialog) yang dikaburkan oleh [GlassWindowBlur]. */
+    windowBlur: Boolean = false,
+    /** Isi kontainer berwarna tetap putih (mini player, nav bar). False untuk isi bebas yang memakai warna tema asli. */
+    fixedDarkContent: Boolean = true
 ): Modifier = composed {
     val colors = NexrifyAppTheme.colors
     val dark = colors.isDark
-    val hazeState = LocalHazeState.current
-    val blurOn = backdropBlur && hazeState != null && glassBlurSupported
+    val glassOn = material && LocalThemeStyle.current == ThemeStyle.LIQUID_GLASS
 
-    // Gaya NORMAL (tampilan asli ori): permukaan datar tanpa kilau, tepi 1dp polos.
-    if (LocalThemeStyle.current == ThemeStyle.NORMAL) {
+    // Tampilan ASLI Nexrify: permukaan datar dari warna tema, tepi 1dp polos. Dipakai oleh semua komponen
+    // non-kaca di gaya mana pun, dan oleh komponen kaca saat gaya Normal aktif.
+    if (!glassOn) {
         val flat = if (level == GlassLevel.Thick) colors.surface else colors.card
         return@composed this
             .then(
@@ -97,54 +112,54 @@ fun Modifier.nexGlass(
             .border(1.dp, colors.border, shape)
     }
 
-    val base = if (dark) Color(0xFF131827) else Color(0xFFFFFFFF)
-    // Dengan blur nyata, dasar boleh jauh lebih transparan: yang terlihat adalah latar yang diburamkan.
-    val a = (if (dark) level.dark else level.light) * (if (blurOn) 0.5f else 1f)
-    val wash = if (tint == Color.Unspecified) colors.accent else tint
-
-    val borderBrush = if (dark) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.34f), Color.White.copy(alpha = 0.06f), wash.copy(alpha = 0.20f)))
-    } else {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.95f), Color.Black.copy(alpha = 0.06f), wash.copy(alpha = 0.22f)))
+    // ---- Material kaca ----
+    val smoky = fixedDarkContent || dark
+    val hazeState = LocalHazeState.current
+    val blurOn = backdropBlur && hazeState != null && glassBlurSupported
+    val context = LocalContext.current
+    val crossWindowBlur = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).isCrossWindowBlurEnabled
+            } catch (_: Exception) {
+                false
+            }
+        } else false
     }
+
+    val surface = when {
+        !smoky -> if (blurOn || (windowBlur && crossWindowBlur)) GlassTokens.LightSurface else GlassTokens.LightSurfaceFallback
+        blurOn -> GlassTokens.Surface
+        windowBlur && crossWindowBlur -> GlassTokens.SurfaceOverWindowBlur
+        else -> GlassTokens.SurfaceFallback
+    }
+    val border = if (smoky) GlassTokens.Border else GlassTokens.LightBorder
+    val reflection = if (smoky) GlassTokens.Reflection else GlassTokens.LightReflection
+    val borderBrush = Brush.linearGradient(
+        listOf(border, border.copy(alpha = border.alpha * 0.45f), border.copy(alpha = border.alpha * 0.7f))
+    )
 
     this
         .then(
             if (floating) Modifier.shadow(
-                elevation = 20.dp,
+                elevation = 18.dp,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.55f else 0.16f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.65f else 0.22f)
+                ambientColor = GlassTokens.Shadow.copy(alpha = 0.35f),
+                spotColor = GlassTokens.Shadow.copy(alpha = 0.45f)
             ) else Modifier
         )
         .clip(shape)
         .then(
-            if (blurOn && hazeState != null) Modifier.glassBlurBehind(hazeState, shape, base.copy(alpha = if (dark) 0.28f else 0.34f))
-            else Modifier
-        )
-        .background(
-            Brush.verticalGradient(
-                listOf(
-                    base.copy(alpha = (a + 0.06f).coerceAtMost(0.97f)),
-                    base.copy(alpha = (a - 0.08f).coerceAtLeast(0.2f))
-                )
-            )
+            if (blurOn && hazeState != null) Modifier.glassBlurBehind(hazeState, shape, surface)
+            else Modifier.background(surface)
         )
         .drawWithContent {
-            // Wash warna dari sudut kiri atas.
-            drawRect(
-                Brush.radialGradient(
-                    colors = listOf(wash.copy(alpha = if (dark) 0.16f else 0.12f), Color.Transparent),
-                    center = Offset(size.width * 0.12f, 0f),
-                    radius = size.maxDimension * 0.85f
-                )
-            )
-            // Kilau spekular tipis di bagian atas.
+            // Pantulan putih sangat tipis di bagian atas (bukan wash warna).
             drawRect(
                 Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = if (dark) 0.10f else 0.55f), Color.Transparent),
+                    colors = listOf(reflection, Color.Transparent),
                     startY = 0f,
-                    endY = size.height * 0.46f
+                    endY = size.height * 0.5f
                 )
             )
             drawContent()
@@ -161,7 +176,6 @@ fun Modifier.glassTouchLight(): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     var point by remember { mutableStateOf(Offset.Zero) }
     val strength by animateFloatAsState(if (pressed) 1f else 0f, tween(240), label = "glassTouch")
-    val accent = NexrifyAppTheme.colors.accent
     this
         .pointerInput(Unit) {
             awaitPointerEventScope {
@@ -183,8 +197,7 @@ fun Modifier.glassTouchLight(): Modifier = composed {
                 drawRect(
                     Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.18f * strength),
-                            accent.copy(alpha = 0.07f * strength),
+                            Color.White.copy(alpha = 0.14f * strength),
                             Color.Transparent
                         ),
                         center = point,
@@ -195,7 +208,7 @@ fun Modifier.glassTouchLight(): Modifier = composed {
         }
 }
 
-/** Latar ambient di bawah semua layar: gradien radial lembut yang jadi "apa yang dibiaskan" oleh kaca. Tanpa animasi dan tanpa blur. */
+/** Latar di bawah semua layar: background asli Nexrify (tanpa wash warna di gaya apa pun). */
 @Composable
 fun NexAmbientBackdrop(modifier: Modifier = Modifier) {
     val colors = NexrifyAppTheme.colors
@@ -214,32 +227,9 @@ fun Modifier.nexAmbientBackdrop(): Modifier = composed {
     this.drawBehind { drawAmbient(colors.background, dark, isNormal) }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAmbient(background: Color, dark: Boolean, isNormal: Boolean) {
-    run {
-        drawRect(background)
-        if (isNormal) return
-        val w = size.width
-        val h = size.height
-        val r = size.maxDimension
-        fun blob(color: Color, x: Float, y: Float, radius: Float, alpha: Float) {
-            drawRect(
-                Brush.radialGradient(
-                    colors = listOf(color.copy(alpha = alpha), Color.Transparent),
-                    center = Offset(x, y),
-                    radius = radius
-                )
-            )
-        }
-        if (dark) {
-            blob(Color(0xFF5B6CFF), w * 0.95f, h * 0.02f, r * 0.62f, 0.26f)
-            blob(Color(0xFF22D3EE), w * 0.02f, h * 0.38f, r * 0.50f, 0.12f)
-            blob(Color(0xFFB46BFF), w * 0.85f, h * 0.88f, r * 0.55f, 0.13f)
-        } else {
-            blob(Color(0xFF7C8CFF), w * 0.95f, h * 0.02f, r * 0.62f, 0.20f)
-            blob(Color(0xFF38BDF8), w * 0.02f, h * 0.38f, r * 0.50f, 0.14f)
-            blob(Color(0xFFC084FC), w * 0.85f, h * 0.88f, r * 0.55f, 0.12f)
-        }
-    }
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAmbient(background: Color, @Suppress("UNUSED_PARAMETER") dark: Boolean, @Suppress("UNUSED_PARAMETER") isNormal: Boolean) {
+    // Background asli Nexrify, tanpa blob warna. Kaca mengambil warna dari konten nyata di belakangnya.
+    drawRect(background)
 }
 
 /** Panel kaca umum. Pengganti lama dari GlassSurface; nama dipertahankan supaya semua pemakai tetap jalan. */
