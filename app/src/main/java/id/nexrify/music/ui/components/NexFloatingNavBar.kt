@@ -46,7 +46,8 @@ data class NavTabItem(
     val route: String,
     val label: String,
     val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
+    val unselectedIcon: ImageVector,
+    val badge: Boolean = false
 )
 
 @Composable
@@ -98,7 +99,7 @@ fun NexFloatingNavBar(
                     label = "navScale"
                 )
                 val pillWidth by animateDpAsState(
-                    targetValue = if (isSelected) 118.dp else 52.dp,
+                    targetValue = if (isSelected) 104.dp else 50.dp,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
                         stiffness = Spring.StiffnessMediumLow
@@ -125,6 +126,16 @@ fun NexFloatingNavBar(
                         ) { onNavigate(item.route) },
                     contentAlignment = Alignment.Center
                 ) {
+                    if (item.badge && !isSelected) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 9.dp, end = 12.dp)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent)
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
