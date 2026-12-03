@@ -166,9 +166,8 @@ fun HomeScreen(
             val maghribHint = if (maghribStatus == MaghribManager.Status.NO_PERMISSION && localNow.hour in 16..18) S.maghribHomeHint else null
 
             if (!isGlass) {
-                // NORMAL (tata letak ori): salam di baris sendiri, tombol di bawahnya dan bisa digeser.
+                // Salam di kiri, Music Streak di ujung kanan.
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val wide = maxWidth >= 620.dp
                     @Composable
                     fun Buttons(mod: Modifier) {
                         Row(mod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -187,18 +186,11 @@ fun HomeScreen(
                             }
                         }
                     }
-                    if (wide) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Greeting(Modifier.weight(1f))
-                            Spacer(Modifier.width(10.dp))
-                            Buttons(Modifier)
-                        }
-                    } else {
-                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Greeting(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
-                            Spacer(Modifier.height(10.dp))
-                            Buttons(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp))
-                        }
+                    // Streak di ujung kanan baris ucapan (tidak lagi di baris sendiri di bawahnya).
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Greeting(Modifier.weight(1f))
+                        Spacer(Modifier.width(12.dp))
+                        Buttons(Modifier)
                     }
                 }
             } else {
