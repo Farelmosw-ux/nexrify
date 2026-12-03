@@ -25,3 +25,31 @@ val TextSecondary = Color(0xFF94A3B8)
 val TextMuted = Color(0xFF64748B)
 val GlassBorder = Color(0x1FFFFFFF)
 val GlassBorderActive = Color(0x558B5CF6)
+
+// ---- Liquid Glass Material Tokens ----
+// Hanya dipakai komponen kaca (Mini Player, Floating Bottom Nav, Bottom Sheet, Capsule, dialog tertentu).
+// Terpisah dari warna tema asli Nexrify; tanpa warna aksen supaya kaca mengambil warna dari konten di belakangnya.
+object GlassTokens {
+    val Surface = Color(0x66141414)          // #66141414 smoky translucent
+    val SurfaceFallback = Color(0xB3141414)  // dipakai bila blur tidak tersedia, supaya kontras tetap nyaman
+    val Border = Color(0x38FFFFFF)           // #38FFFFFF
+    val Primary = Color(0xFFFFFFFF)
+    val Secondary = Color(0xFFA1A1AA)
+    val DarkBackground = Color(0xFF000000)
+    val Reflection = Color(0x14FFFFFF)       // pantulan putih sangat tipis
+    val ActiveIndicator = Color(0x2EFFFFFF)  // indikator navigasi aktif: kaca putih translusen
+    val Shadow = Color(0xFF000000)
+
+    // Varian untuk kontainer isi bebas (bottom sheet, dialog) saat tema TERANG: isi memakai warna tema asli
+    // (teks gelap), jadi kacanya berupa kaca abu translusen dengan border gelap tipis. Mode gelap memakai token di atas.
+    val LightSurface = Color(0x80F4F4F5)
+    val LightSurfaceFallback = Color(0xE6F4F4F5)
+    val LightBorder = Color(0x38000000)
+    val LightReflection = Color(0x33FFFFFF)
+    /** Permukaan kaca bila blur jendela sistem yang mengaburkan latar (sheet/dialog): sedikit lebih pekat dari [Surface]. */
+    val SurfaceOverWindowBlur = Color(0x8C141414)
+
+    /** Radius blur latar nyata (dp). Rentang yang diminta: 26-30. */
+    const val BlurRadiusDp = 28
+    const val NoiseFactor = 0.02f
+}
