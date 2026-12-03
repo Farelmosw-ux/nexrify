@@ -632,17 +632,40 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                     startDestination = Screen.Home.route,
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(
                         bottom = 0.dp
-                    )
+                    ),
+                    // Transisi halus ala iOS: pindah tab bergeser searah tab tujuan (indeks lebih besar = masuk dari kanan,
+                    // indeks lebih kecil = masuk dari kiri); halaman detail masuk dari kanan dan kembali ke kanan.
+                    enterTransition = {
+                        val from = Screen.bottomNavItems.indexOfFirst { it.route == initialState.destination.route }
+                        val to = Screen.bottomNavItems.indexOfFirst { it.route == targetState.destination.route }
+                        val dir = if (from >= 0 && to >= 0) (if (to > from) 1 else -1) else 1
+                        val dist = if (from >= 0 && to >= 0) 6 else 8
+                        androidx.compose.animation.slideInHorizontally(
+                            androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+                        ) { w -> dir * w / dist } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260))
+                    },
+                    exitTransition = {
+                        val from = Screen.bottomNavItems.indexOfFirst { it.route == initialState.destination.route }
+                        val to = Screen.bottomNavItems.indexOfFirst { it.route == targetState.destination.route }
+                        val dir = if (from >= 0 && to >= 0) (if (to > from) 1 else -1) else 1
+                        androidx.compose.animation.slideOutHorizontally(
+                            androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+                        ) { w -> -dir * w / 10 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+                    },
+                    popEnterTransition = {
+                        androidx.compose.animation.slideInHorizontally(
+                            androidx.compose.animation.core.tween(320, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+                        ) { w -> -w / 8 } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260))
+                    },
+                    popExitTransition = {
+                        androidx.compose.animation.slideOutHorizontally(
+                            androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+                        ) { w -> w / 8 } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+                    }
                 ) {
                     composable(Screen.Home.route) {
                         HomeScreen(
                             viewModel = viewModel,
-                            onOpenMailbox = { navController.navigate("mailbox") },
-                            onOpenChat = { navController.navigate("chat?seq=0") },
-                            onOpenDm = { navController.navigate("dm") },
-                            onOpenNotifications = { navController.navigate("notifications") },
-                            onOpenDonate = { navController.navigate("donate") },
-                            onOpenFeedback = { navController.navigate("feedback") }
                         )
                     }
                     composable("donate") {
