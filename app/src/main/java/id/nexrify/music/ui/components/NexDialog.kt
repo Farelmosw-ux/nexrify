@@ -53,7 +53,7 @@ fun NexDialogCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thick, floating = true)
+                .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thick, floating = true, material = true, windowBlur = true, fixedDarkContent = false)
                 .padding(24.dp),
             horizontalAlignment = Alignment.Start
         ) {
