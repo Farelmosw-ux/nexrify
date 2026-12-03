@@ -112,6 +112,7 @@ import id.nexrify.music.ui.components.FullPlayerSheet
 import id.nexrify.music.ui.components.MiniPlayer
 import id.nexrify.music.ui.components.NavTabItem
 import id.nexrify.music.ui.components.NexAmbientBackdrop
+import id.nexrify.music.ui.components.glassBlurSource
 import id.nexrify.music.ui.components.NexFloatingNavBar
 import id.nexrify.music.ui.navigation.Screen
 import id.nexrify.music.ui.screens.HomeScreen
@@ -260,6 +261,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeMode by viewModel.themeMode.collectAsState()
+            val themeStyle by viewModel.themeStyle.collectAsState()
+            val hazeState = remember { dev.chrisbanes.haze.HazeState() }
             val language by viewModel.settingsManager.language.collectAsState()
             val strings = remember(language) { Strings(viewModel.settingsManager.isEnglish()) }
             val initialLoadDone by viewModel.initialLoadDone.collectAsState()
@@ -335,9 +338,10 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(
                 LocalStrings provides strings,
+                id.nexrify.music.ui.components.LocalHazeState provides hazeState,
                 androidx.compose.ui.platform.LocalDensity provides adaptiveDensity
             ) {
-                NexrifyTheme(themeMode = themeMode) {
+                NexrifyTheme(themeMode = themeMode, themeStyle = themeStyle) {
                     Box(Modifier.fillMaxSize()) {
                         crashReport?.let { report ->
                             CrashReportDialog(report = report, onClose = { CrashReporter.clear(appContext); crashReport = null })
@@ -502,7 +506,32 @@ fun MainAppScreen(viewModel: MusicViewModel) {
         Scaffold(
             containerColor = Color.Transparent,
             bottomBar = {
-                if (showNav) {
+                if (showNav && !id.nexrify.music.ui.theme.NexrifyAppTheme.isGlass) {
+                    // Gaya NORMAL: bar navigasi Material datar menempel di bawah (tata letak asli ori).
+                    NavigationBar(containerColor = colors.background, tonalElevation = 0.dp) {
+                        Screen.bottomNavItems.forEach { screen ->
+                            NavigationBarItem(
+                                selected = currentRoute == screen.route,
+                                onClick = {
+                                    navController.navigate(screen.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                icon = { Icon(imageVector = screen.icon, contentDescription = screen.title(S)) },
+                                label = { Text(screen.title(S)) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = colors.textPrimary,
+                                    selectedTextColor = colors.textPrimary,
+                                    unselectedIconColor = colors.textMuted,
+                                    unselectedTextColor = colors.textMuted,
+                                    indicatorColor = colors.card
+                                )
+                            )
+                        }
+                    }
+                } else if (showNav) {
                     val navItems = Screen.bottomNavItems.map { NavTabItem(it.route, it.title(S), it.icon, it.icon) }
                     val navigateTo: (String) -> Unit = { route ->
                         navController.navigate(route) {
@@ -524,12 +553,18 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                 }
             }
         ) { innerPadding ->
+            val glassHaze = id.nexrify.music.ui.components.LocalHazeState.current
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                Column(modifier = Modifier.fillMaxSize()) {
+                // Konten layar = sumber blur. Mini player (saudara Column ini, digambar di atasnya) mengaburkan konten di bawahnya.
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (glassHaze != null) Modifier.glassBlurSource(glassHaze, enabled = id.nexrify.music.ui.theme.NexrifyAppTheme.isGlass) else Modifier)
+                ) {
                     val online by viewModel.isOnline.collectAsState()
                     if (!online) {
                         val bannerColors = id.nexrify.music.ui.theme.NexrifyAppTheme.colors
