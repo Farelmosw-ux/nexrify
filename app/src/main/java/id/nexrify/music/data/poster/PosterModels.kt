@@ -46,6 +46,9 @@ data class PosterState(
     val likedIds: Set<String> = emptySet(),
     val progressMap: Map<String, Float> = emptyMap(), // 0f..1f per id lagu
     val elapsedTextMap: Map<String, String> = emptyMap(), // misal "01:12"
+    val remainingTextMap: Map<String, String> = emptyMap(), // misal "-3:21"
+    /** Volume 0f..1f yang digambar di slider volume kartu. */
+    val volume: Float = 0.7f,
     val activeLyricLine: String? = null,
     val activeLyricTranslation: String? = null,
     val showLyricsOnPoster: Boolean = true,
