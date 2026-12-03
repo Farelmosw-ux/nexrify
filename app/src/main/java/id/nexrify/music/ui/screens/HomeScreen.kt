@@ -95,12 +95,6 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(
     viewModel: MusicViewModel,
-    onOpenMailbox: () -> Unit = {},
-    onOpenChat: () -> Unit = {},
-    onOpenDm: () -> Unit = {},
-    onOpenNotifications: () -> Unit = {},
-    onOpenDonate: () -> Unit = {},
-    onOpenFeedback: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val homeSections by viewModel.homeSections.collectAsState()
@@ -166,9 +160,6 @@ fun HomeScreen(
                 .padding(top = if (isGlass) 12.dp else 16.dp)
         ) {
             val timeContext = TimeContext.resolve(localNow, maghribTime)
-            val unreadMail by MailboxManager.getInstance().unreadCount.collectAsState()
-            val chatUnread by ChatManager.getInstance().mentionUnread.collectAsState()
-            val notifUnread by NotifCenter.getInstance().unread.collectAsState()
 
             val greeting = S.period(timeContext.period)
             val description = if (S.english) timeContext.descriptionEn else timeContext.descriptionId
@@ -182,10 +173,6 @@ fun HomeScreen(
                     fun Buttons(mod: Modifier) {
                         Row(mod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             StreakChip(streak, onClick = { showStreak = true })
-                            ChatTopButton(unread = chatUnread, onClick = onOpenChat)
-                            NotifTopButton(unread = notifUnread, onClick = onOpenNotifications)
-                            DmTopButton(onClick = onOpenDm)
-                            MailboxTopButton(unread = unreadMail, onClick = onOpenMailbox)
                         }
                     }
                     @Composable
@@ -245,21 +232,6 @@ fun HomeScreen(
             }
             }
 
-            // Kartu utilitas kaca: dukung developer dan saran fitur berdampingan.
-            if (isGlass) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    DonateEntryCard(onClick = onOpenDonate, modifier = Modifier.weight(1f))
-                    FeedbackEntryCard(onClick = onOpenFeedback, modifier = Modifier.weight(1f))
-                }
-            } else {
-                // NORMAL: dua kartu lebar penuh bertumpuk (tata letak ori).
-                ClassicDonateCard(onClick = onOpenDonate)
-                ClassicFeedbackCard(onClick = onOpenFeedback)
-            }
             Spacer(modifier = Modifier.height(12.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
