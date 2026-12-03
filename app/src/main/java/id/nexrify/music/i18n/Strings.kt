@@ -322,6 +322,17 @@ class Strings(val english: Boolean) {
 
     // Komentar lagu
     val songComments get() = t("Komentar lagu", "Song comments")
+    // Menu pemutar (titik tiga)
+    val menuMore get() = t("Menu lainnya", "More options")
+    val menuSectionSong get() = t("Lagu", "Song")
+    val menuSectionSound get() = t("Suara", "Sound")
+    val menuCopyLink get() = t("Salin tautan", "Copy link")
+    val menuMakePoster get() = t("Buat poster", "Create poster")
+    val menuListenTogether get() = t("Dengar bersama", "Listen together")
+    val menuQueue get() = t("Antrean", "Queue")
+    val menuSpeedVoice get() = t("Kecepatan dan gaya suara", "Speed & voice style")
+    val menuAudioOutput get() = t("Output audio", "Audio output")
+    val menuLinkCopied get() = t("Tautan disalin", "Link copied")
     val commentsTab get() = t("Komentar", "Comments")
     val activityTab get() = t("Aktivitas", "Activity")
     val noCommentActivity get() = t("Belum ada aktivitas komentar.", "No comment activity yet.")
