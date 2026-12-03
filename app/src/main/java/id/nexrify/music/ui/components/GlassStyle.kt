@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import id.nexrify.music.ui.theme.NexrifyAppTheme
+import id.nexrify.music.ui.theme.LocalThemeStyle
+import id.nexrify.music.data.settings.ThemeStyle
 
 /**
  * Nexrify Liquid Glass.
@@ -69,12 +72,34 @@ fun Modifier.nexGlass(
     shape: Shape = RoundedCornerShape(24.dp),
     level: GlassLevel = GlassLevel.Regular,
     tint: Color = Color.Unspecified,
-    floating: Boolean = false
+    floating: Boolean = false,
+    backdropBlur: Boolean = false
 ): Modifier = composed {
     val colors = NexrifyAppTheme.colors
     val dark = colors.isDark
+    val hazeState = LocalHazeState.current
+    val blurOn = backdropBlur && hazeState != null && glassBlurSupported
+
+    // Gaya NORMAL (tampilan asli ori): permukaan datar tanpa kilau, tepi 1dp polos.
+    if (LocalThemeStyle.current == ThemeStyle.NORMAL) {
+        val flat = if (level == GlassLevel.Thick) colors.surface else colors.card
+        return@composed this
+            .then(
+                if (floating) Modifier.shadow(
+                    elevation = 12.dp,
+                    shape = shape,
+                    ambientColor = Color.Black.copy(alpha = if (dark) 0.5f else 0.10f),
+                    spotColor = Color.Black.copy(alpha = if (dark) 0.6f else 0.14f)
+                ) else Modifier
+            )
+            .clip(shape)
+            .background(flat)
+            .border(1.dp, colors.border, shape)
+    }
+
     val base = if (dark) Color(0xFF131827) else Color(0xFFFFFFFF)
-    val a = if (dark) level.dark else level.light
+    // Dengan blur nyata, dasar boleh jauh lebih transparan: yang terlihat adalah latar yang diburamkan.
+    val a = (if (dark) level.dark else level.light) * (if (blurOn) 0.5f else 1f)
     val wash = if (tint == Color.Unspecified) colors.accent else tint
 
     val borderBrush = if (dark) {
@@ -93,6 +118,10 @@ fun Modifier.nexGlass(
             ) else Modifier
         )
         .clip(shape)
+        .then(
+            if (blurOn && hazeState != null) Modifier.glassBlurBehind(hazeState, shape, base.copy(alpha = if (dark) 0.28f else 0.34f))
+            else Modifier
+        )
         .background(
             Brush.verticalGradient(
                 listOf(
@@ -128,6 +157,7 @@ fun Modifier.nexGlass(
  * tidak menyerap event, jadi tidak mengganggu klik dan scroll.
  */
 fun Modifier.glassTouchLight(): Modifier = composed {
+    if (LocalThemeStyle.current == ThemeStyle.NORMAL) return@composed this
     var pressed by remember { mutableStateOf(false) }
     var point by remember { mutableStateOf(Offset.Zero) }
     val strength by animateFloatAsState(if (pressed) 1f else 0f, tween(240), label = "glassTouch")
@@ -170,8 +200,24 @@ fun Modifier.glassTouchLight(): Modifier = composed {
 fun NexAmbientBackdrop(modifier: Modifier = Modifier) {
     val colors = NexrifyAppTheme.colors
     val dark = colors.isDark
+    val isNormal = LocalThemeStyle.current == ThemeStyle.NORMAL
     Canvas(modifier.fillMaxSize()) {
-        drawRect(colors.background)
+        drawAmbient(colors.background, dark, isNormal)
+    }
+}
+
+/** Versi modifier dari [NexAmbientBackdrop], supaya latar ikut terekam sebagai sumber blur. */
+fun Modifier.nexAmbientBackdrop(): Modifier = composed {
+    val colors = NexrifyAppTheme.colors
+    val dark = colors.isDark
+    val isNormal = LocalThemeStyle.current == ThemeStyle.NORMAL
+    this.drawBehind { drawAmbient(colors.background, dark, isNormal) }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawAmbient(background: Color, dark: Boolean, isNormal: Boolean) {
+    run {
+        drawRect(background)
+        if (isNormal) return
         val w = size.width
         val h = size.height
         val r = size.maxDimension
