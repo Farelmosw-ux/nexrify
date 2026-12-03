@@ -121,7 +121,18 @@ class SettingsManager private constructor(private val context: Context) {
     fun isEnglish(): Boolean = when (_language.value) {
         AppLanguage.ENGLISH -> true
         AppLanguage.INDONESIAN -> false
-        AppLanguage.SYSTEM -> !java.util.Locale.getDefault().language.equals("id", ignoreCase = true)
+        AppLanguage.SYSTEM -> !systemIsIndonesian()
+    }
+
+    /**
+     * Bahasa sistem Indonesia? Android/Java lama melaporkan kode "in" (bukan "id") untuk Indonesia,
+     * jadi keduanya harus dianggap sama. Dibaca dari daftar locale sistem terbaru, bukan cache lama.
+     */
+    fun systemIsIndonesian(): Boolean {
+        val lang = runCatching {
+            androidx.core.os.LocaleListCompat.getAdjustedDefault().get(0)?.language
+        }.getOrNull() ?: java.util.Locale.getDefault().language
+        return lang.equals("id", ignoreCase = true) || lang.equals("in", ignoreCase = true)
     }
 
     private val _capsuleEnabled = MutableStateFlow(prefs.getBoolean(KEY_CAPSULE, true))
