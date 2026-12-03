@@ -23,7 +23,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,12 +52,18 @@ import id.nexrify.music.viewmodel.MusicViewModel
 /**
  * Deretan aksi cepat di pemutar penuh: playlist, unduh offline, timer tidur, kecepatan putar, bagikan.
  */
+/** Aksi cepat pemutar yang bisa dipicu dari luar (menu titik tiga). */
+enum class PlayerQuickRequest { SLEEP, SPEED, SHARE, DOWNLOAD }
+
 @Composable
 fun PlayerQuickActions(
     track: Track,
     viewModel: MusicViewModel,
     onAddToPlaylist: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Permintaan dari menu titik tiga (membuka sheet/aksi yang sama dengan deretan tombol ini). */
+    request: PlayerQuickRequest? = null,
+    onRequestHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val offlineTracks by viewModel.offlineTracks.collectAsState()
@@ -71,6 +79,34 @@ fun PlayerQuickActions(
     val isDownloaded = offlineTracks.any { it.track.id == track.id }
     val dlState = downloads[track.id]?.state
     val dlBusy = dlState is DownloadState.Downloading || dlState == DownloadState.Queued
+
+    val toggleDownload: () -> Unit = {
+        val st = currentStrings()
+        when {
+            isDownloaded -> {
+                viewModel.deleteOffline(track.id)
+                NexNotifier.info(st.toastDownloadRemoved, st.noteDownloadTitle)
+            }
+            dlBusy -> viewModel.cancelDownload(track.id)
+            else -> {
+                viewModel.downloadTrack(track)
+                NexNotifier.success(st.toastDownloadStarted, st.noteDownloadTitle)
+            }
+        }
+    }
+    val currentToggleDownload by rememberUpdatedState(toggleDownload)
+
+    // Permintaan dari menu titik tiga: jalankan aksi yang sama dengan tombol di deretan ini.
+    LaunchedEffect(request) {
+        when (request) {
+            PlayerQuickRequest.SLEEP -> showSleep = true
+            PlayerQuickRequest.SPEED -> showSpeed = true
+            PlayerQuickRequest.SHARE -> showShare = true
+            PlayerQuickRequest.DOWNLOAD -> currentToggleDownload()
+            null -> return@LaunchedEffect
+        }
+        onRequestHandled()
+    }
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -92,20 +128,7 @@ fun PlayerQuickActions(
             active = isDownloaded || dlBusy,
             busy = dlBusy,
             modifier = Modifier.weight(1f),
-            onClick = {
-                val st = currentStrings()
-                when {
-                    isDownloaded -> {
-                        viewModel.deleteOffline(track.id)
-                        NexNotifier.info(st.toastDownloadRemoved, st.noteDownloadTitle)
-                    }
-                    dlBusy -> viewModel.cancelDownload(track.id)
-                    else -> {
-                        viewModel.downloadTrack(track)
-                        NexNotifier.success(st.toastDownloadStarted, st.noteDownloadTitle)
-                    }
-                }
-            }
+            onClick = toggleDownload
         )
         QuickActionTile(
             icon = NexIcons.Timer,
