@@ -7,6 +7,8 @@ import id.nexrify.music.ui.icons.NexIcons
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -140,11 +142,12 @@ fun LibraryScreen(
                 else -> S.searchOfflineHint
             }
 
+            val isGlass = NexrifyAppTheme.isGlass
             val headerBlock: @Composable () -> Unit = {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                        .padding(horizontal = if (isGlass) 20.dp else 16.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -166,6 +169,37 @@ fun LibraryScreen(
 
             // Tab berbentuk segmen kaca: satu kapsul, pilihan aktif menyala dengan aksen.
             val pillsBlock: @Composable () -> Unit = {
+              if (!isGlass) {
+                // NORMAL (tata letak ori): pil terpisah yang bisa digeser, aktif = terisi penuh.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    tabLabels.forEachIndexed { index, label ->
+                        val sel = selectedTab == index
+                        val pillShape = RoundedCornerShape(20.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(pillShape)
+                                .background(if (sel) colors.accent else colors.card)
+                                .border(1.dp, if (sel) colors.accent else colors.border, pillShape)
+                                .clickable { selectedTab = index }
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                style = Typography.labelMedium.copy(fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium),
+                                color = if (sel) colors.background else colors.textPrimary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+              } else {
                 Row(
                     modifier = Modifier
                         .padding(horizontal = 16.dp)
@@ -198,6 +232,7 @@ fun LibraryScreen(
                         }
                     }
                 }
+              }
             }
 
             val searchBlock: @Composable () -> Unit = {
