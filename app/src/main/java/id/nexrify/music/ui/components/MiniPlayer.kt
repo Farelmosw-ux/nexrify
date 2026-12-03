@@ -36,6 +36,7 @@ import id.nexrify.music.R
 import id.nexrify.music.data.model.Track
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.icons.NexIcons
+import id.nexrify.music.ui.theme.GlassTokens
 import id.nexrify.music.ui.theme.NexrifyAppTheme
 import id.nexrify.music.ui.theme.Typography
 
@@ -56,14 +57,13 @@ fun MiniPlayer(
         NormalMiniPlayer(track, isPlaying, isLoading, progress, onPlayPauseClick, onSkipNextClick, onClick, onDismiss, modifier)
         return
     }
-    val colors = NexrifyAppTheme.colors
     val shape = RoundedCornerShape(26.dp)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp, vertical = 4.dp)
-            .nexGlass(shape, GlassLevel.Thick, floating = true, backdropBlur = true)
+            .nexGlass(shape, GlassLevel.Thick, floating = true, backdropBlur = true, material = true)
             .glassTouchLight()
             .clickable { onClick() }
     ) {
@@ -96,7 +96,7 @@ fun MiniPlayer(
                     style = Typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.5.sp,
-                    color = colors.textPrimary,
+                    color = GlassTokens.Primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -104,7 +104,7 @@ fun MiniPlayer(
                 Text(
                     text = track.artist,
                     style = Typography.bodySmall,
-                    color = colors.textSecondary,
+                    color = GlassTokens.Secondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -115,7 +115,7 @@ fun MiniPlayer(
             if (isLoading) {
                 Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(
-                        color = colors.accent,
+                        color = GlassTokens.Primary,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(22.dp)
                     )
@@ -125,14 +125,14 @@ fun MiniPlayer(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(colors.accent, colors.accentAlt)))
+                        .background(Color.White)
                         .clickable { onPlayPauseClick() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = if (isPlaying) painterResource(R.drawable.ic_nexrify_pause) else painterResource(R.drawable.ic_nexrify_play),
                         contentDescription = if (isPlaying) S.cd("Pause") else S.cd("Play"),
-                        tint = colors.background,
+                        tint = Color.Black,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -144,14 +144,14 @@ fun MiniPlayer(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(colors.textPrimary.copy(alpha = 0.08f))
+                    .background(Color.White.copy(alpha = 0.10f))
                     .clickable { onSkipNextClick() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_nexrify_fast_forward),
                     contentDescription = S.cd("Next"),
-                    tint = colors.textPrimary,
+                    tint = GlassTokens.Primary,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -168,7 +168,7 @@ fun MiniPlayer(
                     Icon(
                         imageVector = NexIcons.KeyboardArrowDown,
                         contentDescription = S.cd("Collapse"),
-                        tint = colors.textMuted,
+                        tint = GlassTokens.Secondary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -180,13 +180,13 @@ fun MiniPlayer(
             Modifier
                 .fillMaxWidth()
                 .height(2.5.dp)
-                .background(colors.textPrimary.copy(alpha = 0.10f))
+                .background(Color.White.copy(alpha = 0.12f))
         ) {
             Box(
                 Modifier
                     .fillMaxWidth(progress.coerceIn(0f, 1f))
                     .height(2.5.dp)
-                    .background(Brush.horizontalGradient(listOf(colors.accent, colors.accentAlt)))
+                    .background(Color.White)
             )
         }
     }
