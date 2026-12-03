@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import id.nexrify.music.data.settings.ThemeMode
+import id.nexrify.music.data.settings.ThemeStyle
 
 @Immutable
 data class NexrifyColors(
@@ -26,7 +27,37 @@ data class NexrifyColors(
     val accentAlt: Color = accent
 )
 
+/** Gaya NORMAL: tampilan asli Nexrify (monokrom, OLED hitam murni). Diambil dari versi ori. */
 val DarkNexrifyColors = NexrifyColors(
+    background = PureBlack,
+    surface = DarkSurface,
+    card = DarkCard,
+    border = DarkBorder,
+    textPrimary = PureWhite,
+    textSecondary = SubtleGray,
+    textMuted = MutedText,
+    iconPrimary = PureWhite,
+    isDark = true,
+    accent = PureWhite,
+    accentAlt = Color(0xFFD4D4D8)
+)
+
+val LightNexrifyColors = NexrifyColors(
+    background = Color(0xFFFFFFFF),
+    surface = Color(0xFFFAFAFA),
+    card = Color(0xFFF4F4F5),
+    border = Color(0xFFE4E4E7),
+    textPrimary = Color(0xFF09090B),
+    textSecondary = Color(0xFF71717A),
+    textMuted = Color(0xFFA1A1AA),
+    iconPrimary = Color(0xFF09090B),
+    isDark = false,
+    accent = Color(0xFF09090B),
+    accentAlt = Color(0xFF3F3F46)
+)
+
+/** Gaya LIQUID_GLASS: palet sejuk dengan aksen biru-ungu, dipakai bersama panel kaca. */
+val GlassDarkNexrifyColors = NexrifyColors(
     background = Color(0xFF07080D),
     surface = Color(0xFF10131C),
     card = Color(0xFF181C29),
@@ -40,7 +71,7 @@ val DarkNexrifyColors = NexrifyColors(
     accentAlt = Color(0xFFA5B4FC)
 )
 
-val LightNexrifyColors = NexrifyColors(
+val GlassLightNexrifyColors = NexrifyColors(
     background = Color(0xFFF3F5FA),
     surface = Color(0xFFFFFFFF),
     card = Color(0xFFEBEEF6),
@@ -56,10 +87,21 @@ val LightNexrifyColors = NexrifyColors(
 
 val LocalNexrifyColors = staticCompositionLocalOf { DarkNexrifyColors }
 
+/** Gaya tema aktif. Komponen dan layar membaca ini untuk memilih tata letak/tampilan Normal vs Liquid Glass. */
+val LocalThemeStyle = staticCompositionLocalOf { ThemeStyle.NORMAL }
+
 object NexrifyAppTheme {
     val colors: NexrifyColors
         @Composable
         get() = LocalNexrifyColors.current
+
+    val style: ThemeStyle
+        @Composable
+        get() = LocalThemeStyle.current
+
+    val isGlass: Boolean
+        @Composable
+        get() = LocalThemeStyle.current == ThemeStyle.LIQUID_GLASS
 }
 
 private val DarkColorScheme = darkColorScheme(
@@ -93,6 +135,7 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun NexrifyTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    themeStyle: ThemeStyle = ThemeStyle.NORMAL,
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
@@ -103,7 +146,10 @@ fun NexrifyTheme(
     }
 
     val colorScheme = if (isDark) DarkColorScheme else LightColorScheme
-    val nexrifyColors = if (isDark) DarkNexrifyColors else LightNexrifyColors
+    val nexrifyColors = when (themeStyle) {
+        ThemeStyle.NORMAL -> if (isDark) DarkNexrifyColors else LightNexrifyColors
+        ThemeStyle.LIQUID_GLASS -> if (isDark) GlassDarkNexrifyColors else GlassLightNexrifyColors
+    }
 
     val resolvedColorScheme = colorScheme.copy(
         primary = nexrifyColors.accent,
@@ -119,7 +165,10 @@ fun NexrifyTheme(
         outline = nexrifyColors.border
     )
 
-    CompositionLocalProvider(LocalNexrifyColors provides nexrifyColors) {
+    CompositionLocalProvider(
+        LocalNexrifyColors provides nexrifyColors,
+        LocalThemeStyle provides themeStyle
+    ) {
         MaterialTheme(
             colorScheme = resolvedColorScheme,
             typography = Typography,
