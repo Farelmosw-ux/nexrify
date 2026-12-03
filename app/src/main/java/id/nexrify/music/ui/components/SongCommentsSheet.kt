@@ -75,7 +75,7 @@ fun SongCommentsSheet(track: Track, onDismiss: () -> Unit) {
                         Column(Modifier.fillMaxWidth().background(colors.card, RoundedCornerShape(12.dp)).padding(12.dp)) {
                             Text(str.commentActivity(n.type, n.from), color = colors.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             Text(n.text, color = colors.textSecondary, fontSize = 12.sp)
-                            Text(SimpleDateFormat("dd MMM · HH:mm", Locale("id", "ID")).format(Date(n.ts)), color = colors.textMuted, fontSize = 10.sp)
+                            Text(SimpleDateFormat("dd MMM · HH:mm", Locale.getDefault()).format(Date(n.ts)), color = colors.textMuted, fontSize = 10.sp)
                         }
                     }
                 }
@@ -102,7 +102,7 @@ fun SongCommentsSheet(track: Track, onDismiss: () -> Unit) {
                                 if (prof != null) PersonTags(prof, Modifier.padding(top = 2.dp, bottom = 2.dp))
                                 Text(c.text, fontSize = 14.sp, color = colors.textPrimary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(SimpleDateFormat("dd MMM · HH:mm", Locale("id", "ID")).format(Date(c.ts)), fontSize = 10.sp, color = colors.textMuted)
+                                    Text(SimpleDateFormat("dd MMM · HH:mm", Locale.getDefault()).format(Date(c.ts)), fontSize = 10.sp, color = colors.textMuted)
                                     Text(str.replyAction, Modifier.clickable { reply = c }, fontSize = 11.sp, color = colors.textSecondary)
                                 }
                             }
