@@ -296,7 +296,7 @@ fun LibraryScreen(
                             )
                         }
                         item {
-                            Spacer(modifier = Modifier.height(100.dp))
+                            Spacer(modifier = Modifier.height(100.dp + id.nexrify.music.ui.components.LocalContentBottomInset.current))
                         }
                     }
                 }
@@ -347,7 +347,7 @@ fun LibraryScreen(
                                 onMoreClick = { trackForPlaylist = track }
                             )
                         }
-                        item { Spacer(modifier = Modifier.height(100.dp)) }
+                        item { Spacer(modifier = Modifier.height(100.dp + id.nexrify.music.ui.components.LocalContentBottomInset.current)) }
                     }
                 }
             } else {
@@ -514,7 +514,7 @@ fun LibraryScreen(
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(100.dp))
+                        Spacer(modifier = Modifier.height(100.dp + id.nexrify.music.ui.components.LocalContentBottomInset.current))
                     }
                 }
             }
@@ -916,7 +916,7 @@ fun PlaylistDetailView(
             }
 
             item {
-                Spacer(modifier = Modifier.height(100.dp))
+                Spacer(modifier = Modifier.height(100.dp + id.nexrify.music.ui.components.LocalContentBottomInset.current))
             }
         }
     }
