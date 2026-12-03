@@ -49,6 +49,7 @@ fun NexDialogCard(
         onDismissRequest = { if (dismissible) onDismiss() },
         properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = dismissible, dismissOnClickOutside = dismissible)
     ) {
+        GlassWindowBlur()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
