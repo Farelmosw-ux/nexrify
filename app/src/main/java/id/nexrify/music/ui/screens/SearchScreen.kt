@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.components.GlassLevel
-import id.nexrify.music.ui.components.glassTouchLight
 import id.nexrify.music.ui.components.nexGlass
 import androidx.compose.ui.graphics.Color
 import id.nexrify.music.ui.icons.NexIcons
@@ -77,9 +76,8 @@ fun SearchScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (NexrifyAppTheme.isGlass) 56.dp else 54.dp)
-                .nexGlass(RoundedCornerShape(if (NexrifyAppTheme.isGlass) 28.dp else 14.dp), GlassLevel.Regular)
-                .glassTouchLight()
+                .height(if (false) 56.dp else 54.dp)
+                .nexGlass(RoundedCornerShape(if (false) 28.dp else 14.dp), GlassLevel.Regular)
                 .clickable { onOpenSearchPage("") }
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -116,13 +114,12 @@ fun SearchScreen(
         ) {
             items(BrowseCategories) { category ->
                 val tints = listOf(Color(0xFF8FD8FF), Color(0xFFA5B4FC), Color(0xFFC4A7FF), Color(0xFFF9A8D4), Color(0xFF86EFAC), Color(0xFFFCD34D))
-                val tint = if (NexrifyAppTheme.isGlass) tints[kotlin.math.abs(category.hashCode()) % tints.size] else Color.Unspecified
+                val tint = if (false) tints[kotlin.math.abs(category.hashCode()) % tints.size] else Color.Unspecified
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(if (NexrifyAppTheme.isGlass) 2.0f else 2.25f)
-                        .nexGlass(RoundedCornerShape(if (NexrifyAppTheme.isGlass) 22.dp else 12.dp), GlassLevel.Thin, tint = tint)
-                        .glassTouchLight()
+                        .aspectRatio(if (false) 2.0f else 2.25f)
+                        .nexGlass(RoundedCornerShape(if (false) 22.dp else 12.dp), GlassLevel.Thin, tint = tint)
                         .clickable { onOpenSearchPage(category) }
                         .padding(horizontal = 16.dp, vertical = 16.dp),
                     contentAlignment = Alignment.BottomStart
