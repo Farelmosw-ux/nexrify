@@ -37,7 +37,7 @@ fun NexSheetHandle() {
 }
 
 /**
- * Bottom sheet Nexrify berbahan kaca tebal. Parameter sama dengan ModalBottomSheet bawaan supaya semua sheet lama
+ * Bottom sheet Nexrify berbahan kaca smoky (Liquid Glass); gaya Normal tetap datar. Parameter sama dengan ModalBottomSheet bawaan supaya semua sheet lama
  * tinggal ganti nama. [containerColor] sengaja diabaikan: semua sheet memakai satu material kaca yang seragam.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,10 +60,12 @@ fun NexModalSheet(
         tonalElevation = 0.dp,
         dragHandle = null
     ) {
+        // Blur jendela sistem mengaburkan halaman di belakang sheet (kaca nyata); no-op bila tidak didukung.
+        GlassWindowBlur()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .nexGlass(topShape, GlassLevel.Thick)
+                .nexGlass(topShape, GlassLevel.Thick, material = true, windowBlur = true, fixedDarkContent = false)
         ) {
             if (dragHandle != null) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { dragHandle() }
