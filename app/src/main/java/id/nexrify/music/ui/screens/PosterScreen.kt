@@ -267,6 +267,7 @@ fun PosterScreen(playlist: Playlist, initial: List<Track> = playlist.tracks.take
                         PSlider(tx("Waktu lagu (Progress)", "Song progress"), progPct, 0..100) { v ->
                             st = st.copy(progressMap = st.progressMap + (sel.id to (v / 100f)))
                         }
+                        PSlider(tx("Volume", "Volume"), (st.volume * 100).roundToInt(), 0..100) { v -> st = st.copy(volume = v / 100f) }
                         PSlider(tx("Ukuran", "Size"), a.size, 30..200) { v -> setAdj(sel.id) { it.copy(size = v) } }
                         PSlider(tx("Putar", "Rotate"), a.rot, -180..180, "°") { v -> setAdj(sel.id) { it.copy(rot = v) } }
                         PSlider(tx("Kemiringan Samping", "Tilt sideways"), a.tiltX, -60..60, "°") { v -> setAdj(sel.id) { it.copy(tiltX = v) } }
