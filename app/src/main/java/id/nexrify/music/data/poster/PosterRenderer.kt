@@ -351,63 +351,108 @@ object PosterRenderer {
         c.drawText(if (isLiked) "♥" else "♡", l + w - mg, y + 6f, tp)
         tp.textAlign = Paint.Align.LEFT; tp.color = tc
 
-        // Waveform Audio + Waktu Lagu Real-Time
-        y += 38f
+        // Progress bar (seek bar): posisi lagu, durasi berjalan di kiri dan sisa durasi di kanan.
         val progress = (st.progressMap[t.id] ?: 0.35f).coerceIn(0f, 1f)
         val elapsedStr = st.elapsedTextMap[t.id] ?: formatPercentDuration(t.durationSeconds, progress)
-        val bars = 34; val bwid = cs / bars
-        val waveColor = if (milk) 0xFF0EA5E9.toInt() else lc
-        for (bi in 0 until bars) {
-            val animShift = if (isPlaying) sin((progress * 40f + bi * 0.45f).toDouble()).toFloat() * 2.2f else 0f
-            val baseH = 3.2f + 8.5f * abs(sin(bi * 0.68 + t.title.length)).toFloat()
-            val hh = (baseH + animShift).coerceIn(2.5f, 14f)
-            p.color = if (bi <= bars * progress) waveColor else al(tc, .28f)
-            c.drawRoundRect(
-                RectF(l + mg + bi * bwid + 0.9f, y - hh / 2f, l + mg + (bi + 1) * bwid - 0.9f, y + hh / 2f),
-                1.5f, 1.5f, p
-            )
-        }
-        p.color = tc
-        tp.textSize = 8.8f; tp.alpha = 155
-        c.drawText(elapsedStr, l + mg, y + 15f, tp)
+        val remainStr = st.remainingTextMap[t.id] ?: ("-" + formatPercentDuration(t.durationSeconds, 1f - progress))
+        val trackCol = if (milk) 0xFF0EA5E9.toInt() else tc
+        slider(c, p, G.SEEK_X0, G.SEEK_X1, G.SEEK_Y, progress, tc, trackCol, knob = 3.4f)
+        tp.alpha = 155; tp.textSize = 8.8f
+        c.drawText(elapsedStr, G.SEEK_X0, G.SEEK_Y + 15f, tp)
         tp.textAlign = Paint.Align.RIGHT
-        c.drawText(t.formattedDuration, l + w - mg, y + 15f, tp)
-        tp.textAlign = Paint.Align.LEFT
+        c.drawText(remainStr, G.SEEK_X1, G.SEEK_Y + 15f, tp)
+        tp.textAlign = Paint.Align.LEFT; tp.alpha = 255
 
-        // Kontrol Transport Kapsul (Prev, Play/Pause, Next)
-        y += 37f
-        val cx = 0f
-        p.color = al(tc, 0.1f)
-        c.drawRoundRect(RectF(cx - 56f, y - 16f, cx + 56f, y + 16f), 16f, 16f, p)
-
-        p.color = tc; p.alpha = 230
-        val ctrl = Path().apply {
-            moveTo(cx - 30, y - 6); lineTo(cx - 39, y); lineTo(cx - 30, y + 6)
-            moveTo(cx - 22, y - 6); lineTo(cx - 31, y); lineTo(cx - 22, y + 6)
-            moveTo(cx + 22, y - 6); lineTo(cx + 31, y); lineTo(cx + 22, y + 6)
-            moveTo(cx + 30, y - 6); lineTo(cx + 39, y); lineTo(cx + 30, y + 6)
-        }
-        c.drawPath(ctrl, p)
-
-        p.alpha = 255
-        p.color = waveColor
-        c.drawCircle(cx, y, 14.5f, p)
-        p.color = if (milk) Color.WHITE else 0xFF07131A.toInt()
+        // Kontrol media: sebelumnya, putar/jeda, berikutnya.
+        val cy2 = G.CTRL_Y
+        p.style = Paint.Style.FILL; p.color = tc; p.alpha = 245
+        fun leftTri(tip: Float) = Path().apply { moveTo(tip + 8f, cy2 - 6.5f); lineTo(tip, cy2); lineTo(tip + 8f, cy2 + 6.5f); close() }
+        fun rightTri(tip: Float) = Path().apply { moveTo(tip - 8f, cy2 - 6.5f); lineTo(tip, cy2); lineTo(tip - 8f, cy2 + 6.5f); close() }
+        c.drawPath(leftTri(G.PREV_X - 8f), p); c.drawPath(leftTri(G.PREV_X), p)
+        c.drawPath(rightTri(G.NEXT_X), p); c.drawPath(rightTri(G.NEXT_X + 8f), p)
         if (isPlaying) {
-            c.drawRect(cx - 4.5f, y - 6.5f, cx - 1.5f, y + 6.5f, p)
-            c.drawRect(cx + 1.5f, y - 6.5f, cx + 4.5f, y + 6.5f, p)
+            c.drawRoundRect(RectF(-7.5f, cy2 - 8.5f, -2.5f, cy2 + 8.5f), 1.4f, 1.4f, p)
+            c.drawRoundRect(RectF(2.5f, cy2 - 8.5f, 7.5f, cy2 + 8.5f), 1.4f, 1.4f, p)
         } else {
-            val tri = Path().apply {
-                moveTo(cx - 3.5f, y - 6.5f)
-                lineTo(cx + 6.5f, y)
-                lineTo(cx - 3.5f, y + 6.5f)
-                close()
-            }
-            c.drawPath(tri, p)
+            c.drawPath(Path().apply { moveTo(-5.5f, cy2 - 9f); lineTo(8.5f, cy2); lineTo(-5.5f, cy2 + 9f); close() }, p)
         }
+        p.alpha = 255
+
+        // Volume: ikon speaker kecil di kiri, speaker keras di kanan, slider di tengah.
+        val vol = st.volume.coerceIn(0f, 1f)
+        speaker(c, p, G.SEEK_X0 + 4f, G.VOL_Y, loud = false, color = al(tc, .8f))
+        speaker(c, p, G.SEEK_X1 - 9f, G.VOL_Y, loud = true, color = al(tc, .8f))
+        slider(c, p, G.VOL_X0, G.VOL_X1, G.VOL_Y, vol, tc, trackCol, knob = 3f)
 
         if (st.sparkles) star(c, l + w - 4f, top + 8f, st.sparkle * .8f)
         c.restore()
+    }
+
+    /** Posisi kontrol di dalam kartu (koordinat lokal, pusat kartu = 0,0). Dipakai menggambar dan uji sentuh. */
+    private object G {
+        const val SEEK_X0 = -84f; const val SEEK_X1 = 84f; const val SEEK_Y = 78f
+        const val CTRL_Y = 118f; const val PREV_X = -46f; const val NEXT_X = 46f
+        const val VOL_X0 = -68f; const val VOL_X1 = 68f; const val VOL_Y = 150f
+    }
+
+    enum class Hit { PREV, PLAY, NEXT, SEEK, VOLUME }
+    data class HitResult(val kind: Hit, val frac: Float)
+
+    /** Ubah titik poster (540x960) menjadi koordinat lokal kartu, mengikuti geser, putar, ukuran, dan kemiringan. */
+    fun cardLocal(st: PosterState, tracks: List<Track>, idx: Int, px: Float, py: Float): FloatArray? {
+        val pl = layout(st, tracks).getOrNull(idx) ?: return null
+        val m = Matrix()
+        m.preTranslate(pl.x, pl.y); m.preRotate(pl.rot); m.preScale(pl.s, pl.s)
+        m.preConcat(camMatrix(st, tracks[idx], idx))
+        val inv = Matrix()
+        if (!m.invert(inv)) return null
+        val pts = floatArrayOf(px, py)
+        inv.mapPoints(pts)
+        return pts
+    }
+
+    /** Kontrol mana yang tersentuh di titik poster ini (null kalau bukan kontrol). */
+    fun hitTest(st: PosterState, tracks: List<Track>, idx: Int, px: Float, py: Float): HitResult? {
+        val q = cardLocal(st, tracks, idx, px, py) ?: return null
+        val x = q[0]; val y = q[1]
+        if (abs(y - G.SEEK_Y) <= 12f && x >= G.SEEK_X0 - 8f && x <= G.SEEK_X1 + 8f) return HitResult(Hit.SEEK, fracOf(Hit.SEEK, x))
+        if (abs(y - G.VOL_Y) <= 12f && x >= G.VOL_X0 - 8f && x <= G.VOL_X1 + 8f) return HitResult(Hit.VOLUME, fracOf(Hit.VOLUME, x))
+        if (abs(y - G.CTRL_Y) <= 20f) {
+            if (abs(x - G.PREV_X) <= 24f) return HitResult(Hit.PREV, 0f)
+            if (abs(x) <= 24f) return HitResult(Hit.PLAY, 0f)
+            if (abs(x - G.NEXT_X) <= 24f) return HitResult(Hit.NEXT, 0f)
+        }
+        return null
+    }
+
+    /** Nilai 0..1 slider [kind] untuk posisi x lokal kartu. Dipakai juga saat jari terus menggeser di luar slider. */
+    fun fracOf(kind: Hit, x: Float): Float = when (kind) {
+        Hit.SEEK -> ((x - G.SEEK_X0) / (G.SEEK_X1 - G.SEEK_X0)).coerceIn(0f, 1f)
+        Hit.VOLUME -> ((x - G.VOL_X0) / (G.VOL_X1 - G.VOL_X0)).coerceIn(0f, 1f)
+        else -> 0f
+    }
+
+    private fun slider(c: Canvas, p: Paint, x0: Float, x1: Float, y: Float, frac: Float, color: Int, fillColor: Int, knob: Float) {
+        p.style = Paint.Style.FILL
+        p.color = al(color, .28f)
+        c.drawRoundRect(RectF(x0, y - 1.3f, x1, y + 1.3f), 1.3f, 1.3f, p)
+        val kx = x0 + (x1 - x0) * frac
+        p.color = al(fillColor, .95f)
+        c.drawRoundRect(RectF(x0, y - 1.3f, max(x0 + 0.1f, kx), y + 1.3f), 1.3f, 1.3f, p)
+        p.color = color
+        c.drawCircle(kx, y, knob, p)
+    }
+
+    private fun speaker(c: Canvas, p: Paint, cx: Float, cy: Float, loud: Boolean, color: Int) {
+        p.style = Paint.Style.FILL; p.color = color
+        c.drawPath(Path().apply {
+            moveTo(cx - 4f, cy - 2.2f); lineTo(cx - 1.6f, cy - 2.2f); lineTo(cx + 2f, cy - 5f)
+            lineTo(cx + 2f, cy + 5f); lineTo(cx - 1.6f, cy + 2.2f); lineTo(cx - 4f, cy + 2.2f); close()
+        }, p)
+        p.style = Paint.Style.STROKE; p.strokeWidth = 1.1f; p.strokeCap = Paint.Cap.ROUND
+        c.drawArc(RectF(cx - 0.5f, cy - 3f, cx + 4.2f, cy + 3f), -55f, 110f, false, p)
+        if (loud) c.drawArc(RectF(cx + 0.8f, cy - 5.6f, cx + 8f, cy + 5.6f), -55f, 110f, false, p)
+        p.style = Paint.Style.FILL
     }
 
     private fun formatPercentDuration(totalSec: Long, pct: Float): String {
