@@ -12,7 +12,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -242,14 +248,39 @@ fun FullPlayerSheet(
                 val activeIdx = currentLyrics?.getCurrentLineIndex(playbackPositionMs) ?: -1
                 val activeLine = if (activeIdx >= 0) currentLyrics?.lines?.getOrNull(activeIdx) else null
 
+                // Volume sistem (STREAM_MUSIC) untuk slider volume di kartu poster; ikut berubah saat tombol volume HP ditekan.
+                val audioManager = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+                var posterVolume by remember { mutableStateOf(0.7f) }
+                var volumeDragging by remember { mutableStateOf(false) }
+                LaunchedEffect(audioManager) {
+                    while (true) {
+                        if (!volumeDragging) {
+                            val mx = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                            posterVolume = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / mx
+                        }
+                        kotlinx.coroutines.delay(400)
+                    }
+                }
+                // Nilai terbaru untuk penangan sentuh (blok pointerInput tidak dibuat ulang tiap recompose).
+                val curDur by rememberUpdatedState(effectiveDur)
+                val curPlay by rememberUpdatedState(onPlayPauseClick)
+                val curNext by rememberUpdatedState(onSkipNextClick)
+                val curPrev by rememberUpdatedState(onSkipPreviousClick)
+                // Saat seek bar digeser, tampilkan posisi jari dulu; lagu baru dipindah saat jari dilepas.
+                var seekPreview by remember { mutableStateOf<Float?>(null) }
+                val shownProgress = seekPreview ?: progress
+                val shownPosMs = (shownProgress * effectiveDur).toLong()
+
                 val dynamicState = remember(
-                    livePosterState, track.id, track.isFavorite, progress,
-                    playbackPositionMs, activeLine
+                    livePosterState, track.id, track.isFavorite, shownProgress,
+                    playbackPositionMs, activeLine, posterVolume, effectiveDur
                 ) {
                     livePosterState.copy(
                         likedIds = if (track.isFavorite) setOf(track.id) else emptySet(),
-                        progressMap = mapOf(track.id to progress),
-                        elapsedTextMap = mapOf(track.id to formatMs(playbackPositionMs)),
+                        progressMap = mapOf(track.id to shownProgress),
+                        elapsedTextMap = mapOf(track.id to formatMs(shownPosMs)),
+                        remainingTextMap = mapOf(track.id to "-" + formatMs((effectiveDur - shownPosMs).coerceAtLeast(0L))),
+                        volume = posterVolume,
                         activeLyricLine = activeLine?.text ?: track.title,
                         activeLyricTranslation = activeLine?.translation
                     )
@@ -288,28 +319,89 @@ fun FullPlayerSheet(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .pointerInput(track.id) {
-                                    // Tarik/seret beneran mengikuti jari
-                                    detectDragGestures { change, dragAmount ->
-                                        change.consume()
-                                        val k = PosterRenderer.BW / size.width.coerceAtLeast(1)
-                                        val cur = livePosterState.offsets[track.id] ?: (0f to 0f)
-                                        livePosterState = livePosterState.copy(
-                                            offsets = livePosterState.offsets + (track.id to (cur.first + dragAmount.x * k to cur.second + dragAmount.y * k))
-                                        )
+                                    // Satu penangan sentuh: kontrol di kartu (prev, play/pause, next, seek, volume),
+                                    // selain itu geser, cubit, dan putar kartu seperti sebelumnya.
+                                    val slop = viewConfiguration.touchSlop
+                                    // Gambar poster mengisi kotak dengan ContentScale.Crop, jadi petakan sentuhan ke koordinat poster.
+                                    fun toPoster(pos: androidx.compose.ui.geometry.Offset): Pair<Float, Float> {
+                                        val sc = maxOf(size.width / PosterRenderer.BW, size.height / PosterRenderer.BH).coerceAtLeast(0.0001f)
+                                        val ox = (size.width - PosterRenderer.BW * sc) / 2f
+                                        val oy = (size.height - PosterRenderer.BH * sc) / 2f
+                                        return ((pos.x - ox) / sc) to ((pos.y - oy) / sc)
                                     }
-                                }
-                                .pointerInput(track.id) {
-                                    // Cubit untuk memperbesar/memperkecil dan memutar kartu poster
-                                    detectTransformGestures { _, pan, zoom, rotation ->
-                                        val k = PosterRenderer.BW / size.width.coerceAtLeast(1)
-                                        val curOffset = livePosterState.offsets[track.id] ?: (0f to 0f)
-                                        val curAdj = livePosterState.adj[track.id] ?: CardAdj()
-                                        val nextSize = (curAdj.size * zoom).toInt().coerceIn(55, 165)
-                                        val nextRot = (curAdj.rot + rotation).toInt().coerceIn(-45, 45)
-                                        livePosterState = livePosterState.copy(
-                                            offsets = livePosterState.offsets + (track.id to (curOffset.first + pan.x * k to curOffset.second + pan.y * k)),
-                                            adj = livePosterState.adj + (track.id to curAdj.copy(size = nextSize, rot = nextRot))
-                                        )
+                                    fun applyValue(kind: PosterRenderer.Hit, frac: Float, commit: Boolean) {
+                                        when (kind) {
+                                            PosterRenderer.Hit.SEEK -> {
+                                                if (commit) { viewModel.seekTo((frac * curDur).toLong()); seekPreview = null }
+                                                else seekPreview = frac
+                                            }
+                                            PosterRenderer.Hit.VOLUME -> {
+                                                val mx = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                                audioManager.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (frac * mx).toInt().coerceIn(0, mx), 0)
+                                                posterVolume = frac
+                                                if (commit) volumeDragging = false
+                                            }
+                                            else -> {}
+                                        }
+                                    }
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        val (dx, dy) = toPoster(down.position)
+                                        val hit = PosterRenderer.hitTest(livePosterState, listOf(track), 0, dx, dy)
+                                        if (hit != null && (hit.kind == PosterRenderer.Hit.SEEK || hit.kind == PosterRenderer.Hit.VOLUME)) {
+                                            // Slider: ikuti jari sampai dilepas, walau jari keluar dari garis slider.
+                                            down.consume()
+                                            if (hit.kind == PosterRenderer.Hit.VOLUME) volumeDragging = true
+                                            applyValue(hit.kind, hit.frac, commit = false)
+                                            var last = hit.frac
+                                            while (true) {
+                                                val ev = awaitPointerEvent()
+                                                val ch = ev.changes.firstOrNull() ?: break
+                                                val (mx2, my2) = toPoster(ch.position)
+                                                val q = PosterRenderer.cardLocal(livePosterState, listOf(track), 0, mx2, my2)
+                                                if (q != null) last = PosterRenderer.fracOf(hit.kind, q[0])
+                                                ch.consume()
+                                                if (!ch.pressed) break
+                                                applyValue(hit.kind, last, commit = false)
+                                            }
+                                            applyValue(hit.kind, last, commit = true)
+                                        } else if (hit != null) {
+                                            // Tombol: dianggap ketukan kalau jari tidak bergeser jauh.
+                                            down.consume()
+                                            var moved = false
+                                            while (true) {
+                                                val ev = awaitPointerEvent()
+                                                val ch = ev.changes.firstOrNull() ?: break
+                                                if ((ch.position - down.position).getDistance() > slop) moved = true
+                                                ch.consume()
+                                                if (!ch.pressed) break
+                                            }
+                                            if (!moved) when (hit.kind) {
+                                                PosterRenderer.Hit.PREV -> curPrev()
+                                                PosterRenderer.Hit.PLAY -> curPlay()
+                                                PosterRenderer.Hit.NEXT -> curNext()
+                                                else -> {}
+                                            }
+                                        } else {
+                                            // Bukan kontrol: geser, cubit untuk ukuran, dan putar kartu.
+                                            do {
+                                                val ev = awaitPointerEvent()
+                                                if (ev.changes.any { it.isConsumed }) break
+                                                val zoom = ev.calculateZoom()
+                                                val rotation = ev.calculateRotation()
+                                                val pan = ev.calculatePan()
+                                                val sc = maxOf(size.width / PosterRenderer.BW, size.height / PosterRenderer.BH).coerceAtLeast(0.0001f)
+                                                val curOffset = livePosterState.offsets[track.id] ?: (0f to 0f)
+                                                val curAdj = livePosterState.adj[track.id] ?: CardAdj()
+                                                val nextSize = (curAdj.size * zoom).toInt().coerceIn(55, 165)
+                                                val nextRot = (curAdj.rot + rotation).toInt().coerceIn(-45, 45)
+                                                livePosterState = livePosterState.copy(
+                                                    offsets = livePosterState.offsets + (track.id to (curOffset.first + pan.x / sc to curOffset.second + pan.y / sc)),
+                                                    adj = livePosterState.adj + (track.id to curAdj.copy(size = nextSize, rot = nextRot))
+                                                )
+                                                ev.changes.forEach { if (it.positionChanged()) it.consume() }
+                                            } while (ev.changes.any { it.pressed })
+                                        }
                                     }
                                 }
                         )
