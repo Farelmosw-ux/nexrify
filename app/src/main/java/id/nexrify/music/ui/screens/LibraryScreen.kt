@@ -142,7 +142,7 @@ fun LibraryScreen(
                 else -> S.searchOfflineHint
             }
 
-            val isGlass = NexrifyAppTheme.isGlass
+            val isGlass = false
             val headerBlock: @Composable () -> Unit = {
                 Row(
                     modifier = Modifier
