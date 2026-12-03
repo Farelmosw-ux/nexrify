@@ -70,7 +70,7 @@ fun NexFloatingNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(66.dp)
-                .nexGlass(CircleShape, GlassLevel.Thick, floating = true)
+                .nexGlass(CircleShape, GlassLevel.Thick, floating = true, backdropBlur = true)
                 .glassTouchLight()
                 .pointerInput(items.size) {
                     var drag = 0f
