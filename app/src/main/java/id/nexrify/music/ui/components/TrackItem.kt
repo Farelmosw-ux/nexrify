@@ -59,16 +59,22 @@ fun TrackItem(
     modifier: Modifier = Modifier
 ) {
     val colors = NexrifyAppTheme.colors
-    val rowShape = RoundedCornerShape(18.dp)
-    val thumbShape = RoundedCornerShape(12.dp)
+    val isGlass = NexrifyAppTheme.isGlass
+    // NORMAL = tata letak asli ori (baris rapat, sudut kecil); GLASS = baris membulat dengan kartu kaca saat diputar.
+    val rowShape = RoundedCornerShape(if (isGlass) 18.dp else 12.dp)
+    val thumbShape = RoundedCornerShape(if (isGlass) 12.dp else 8.dp)
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .then(if (isGlass) Modifier.padding(horizontal = 8.dp, vertical = 2.dp) else Modifier)
             .then(
-                if (isPlaying) Modifier.nexGlass(rowShape, GlassLevel.Thin, tint = colors.accent)
-                else Modifier.clip(rowShape)
+                if (isGlass) {
+                    if (isPlaying) Modifier.nexGlass(rowShape, GlassLevel.Thin, tint = colors.accent)
+                    else Modifier.clip(rowShape)
+                } else {
+                    Modifier.clip(rowShape).background(if (isPlaying) colors.card else Color.Transparent)
+                }
             )
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -159,7 +165,7 @@ fun TrackItem(
             Icon(
                 imageVector = if (track.isFavorite) NexIcons.Favorite else NexIcons.FavoriteBorder,
                 contentDescription = S.cd("Favorite"),
-                tint = if (track.isFavorite) colors.accent else colors.textMuted,
+                tint = if (track.isFavorite) (if (isGlass) colors.accent else colors.textPrimary) else colors.textMuted,
                 modifier = Modifier.size(22.dp)
             )
         }
