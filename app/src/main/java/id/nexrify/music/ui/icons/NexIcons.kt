@@ -242,6 +242,21 @@ object NexIcons {
         )
     }
     val ArrowBack by lazy { icon("ArrowBack", "M20 12 H4", "M10 6 L4 12 L10 18") }
+    val Link by lazy {
+        icon(
+            "Link",
+            "M10 14 A3.5 3.5 0 0 0 15 14 L18.5 10.5 A3.5 3.5 0 0 0 13.5 5.5 L12.5 6.5",
+            "M14 10 A3.5 3.5 0 0 0 9 10 L5.5 13.5 A3.5 3.5 0 0 0 10.5 18.5 L11.5 17.5"
+        )
+    }
+    val ImageFrame by lazy {
+        icon(
+            "ImageFrame",
+            "M5 4 H19 A2 2 0 0 1 21 6 V18 A2 2 0 0 1 19 20 H5 A2 2 0 0 1 3 18 V6 A2 2 0 0 1 5 4 Z",
+            "M3 16 L8 11 L13 16 L16 13 L21 18",
+            circle(8.5f, 8.5f, 1.5f)
+        )
+    }
     val Timer by lazy {
         icon(
             "Timer",
