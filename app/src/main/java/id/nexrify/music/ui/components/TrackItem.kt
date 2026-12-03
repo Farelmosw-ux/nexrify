@@ -59,7 +59,7 @@ fun TrackItem(
     modifier: Modifier = Modifier
 ) {
     val colors = NexrifyAppTheme.colors
-    val isGlass = NexrifyAppTheme.isGlass
+    val isGlass = false
     // NORMAL = tata letak asli ori (baris rapat, sudut kecil); GLASS = baris membulat dengan kartu kaca saat diputar.
     val rowShape = RoundedCornerShape(if (isGlass) 18.dp else 12.dp)
     val thumbShape = RoundedCornerShape(if (isGlass) 12.dp else 8.dp)
