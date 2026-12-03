@@ -130,6 +130,7 @@ fun HomeScreen(
     val genres = listOf("Semua", "Pop", "Lo-Fi", "Rock", "Acoustic", "Anime", "Hip-Hop", "R&B", "Top Global")
 
     val colors = NexrifyAppTheme.colors
+    val isGlass = NexrifyAppTheme.isGlass
     val homeListState = rememberLazyListState()
     var localNow by remember { mutableStateOf(ZonedDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -163,7 +164,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 12.dp)
+                .padding(top = if (isGlass) 12.dp else 16.dp)
         ) {
             val timeContext = TimeContext.resolve(localNow, maghribTime)
             val unreadMail by MailboxManager.getInstance().unreadCount.collectAsState()
@@ -174,6 +175,48 @@ fun HomeScreen(
             val description = if (S.english) timeContext.descriptionEn else timeContext.descriptionId
             val maghribHint = if (maghribStatus == MaghribManager.Status.NO_PERMISSION && localNow.hour in 16..18) S.maghribHomeHint else null
 
+            if (!isGlass) {
+                // NORMAL (tata letak ori): salam di baris sendiri, tombol di bawahnya dan bisa digeser.
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val wide = maxWidth >= 620.dp
+                    @Composable
+                    fun Buttons(mod: Modifier) {
+                        Row(mod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StreakChip(streak, onClick = { showStreak = true })
+                            ChatTopButton(unread = chatUnread, onClick = onOpenChat)
+                            NotifTopButton(unread = notifUnread, onClick = onOpenNotifications)
+                            DmTopButton(onClick = onOpenDm)
+                            MailboxTopButton(unread = unreadMail, onClick = onOpenMailbox)
+                            AccountTopButton(account = currentAccount, onClick = { showProfileMenu = true })
+                        }
+                    }
+                    @Composable
+                    fun Greeting(mod: Modifier) {
+                        Column(mod) {
+                            Text(greeting, style = Typography.headlineLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(description, style = Typography.bodyLarge, color = colors.textMuted)
+                            if (maghribHint != null) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(maghribHint, style = Typography.bodySmall, color = colors.textSecondary)
+                            }
+                        }
+                    }
+                    if (wide) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Greeting(Modifier.weight(1f))
+                            Spacer(Modifier.width(10.dp))
+                            Buttons(Modifier)
+                        }
+                    } else {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Greeting(Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Buttons(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp))
+                        }
+                    }
+                }
+            } else {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -224,15 +267,22 @@ fun HomeScreen(
                     )
                 }
             }
+            }
 
             // Kartu utilitas kaca: dukung developer dan saran fitur berdampingan.
-            Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                DonateEntryCard(onClick = onOpenDonate, modifier = Modifier.weight(1f))
-                FeedbackEntryCard(onClick = onOpenFeedback, modifier = Modifier.weight(1f))
+            if (isGlass) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    DonateEntryCard(onClick = onOpenDonate, modifier = Modifier.weight(1f))
+                    FeedbackEntryCard(onClick = onOpenFeedback, modifier = Modifier.weight(1f))
+                }
+            } else {
+                // NORMAL: dua kartu lebar penuh bertumpuk (tata letak ori).
+                ClassicDonateCard(onClick = onOpenDonate)
+                ClassicFeedbackCard(onClick = onOpenFeedback)
             }
             Spacer(modifier = Modifier.height(12.dp))
             LazyRow(
@@ -244,10 +294,15 @@ fun HomeScreen(
                     val isSelected = selectedGenre == genre
                     Box(
                         modifier = Modifier
-                            .nexGlass(
-                                RoundedCornerShape(20.dp),
-                                if (isSelected) GlassLevel.Thick else GlassLevel.Thin,
-                                tint = if (isSelected) colors.accent else Color.Unspecified
+                            .then(
+                                if (isGlass) Modifier.nexGlass(
+                                    RoundedCornerShape(20.dp),
+                                    if (isSelected) GlassLevel.Thick else GlassLevel.Thin,
+                                    tint = if (isSelected) colors.accent else Color.Unspecified
+                                ) else Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(if (isSelected) colors.textPrimary else colors.card)
+                                    .border(1.dp, if (isSelected) colors.textPrimary else colors.border, RoundedCornerShape(20.dp))
                             )
                             .clickable {
                                 selectedGenre = genre
@@ -260,7 +315,7 @@ fun HomeScreen(
                             text = S.genreLabel(genre),
                             style = Typography.labelMedium.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium),
                             fontSize = 13.sp,
-                            color = if (isSelected) colors.accent else colors.textPrimary
+                            color = if (isSelected) (if (isGlass) colors.accent else colors.background) else colors.textPrimary
                         )
                     }
                 }
@@ -990,6 +1045,69 @@ private fun MailboxTopButton(unread: Int, onClick: () -> Unit) {
                     color = colors.background
                 )
             }
+        }
+    }
+}
+
+/** Kartu donasi gaya NORMAL (tata letak ori): baris lebar penuh dengan semburat emas. */
+@Composable
+private fun ClassicDonateCard(onClick: () -> Unit) {
+    val colors = NexrifyAppTheme.colors
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(Color(0x33F5C242), colors.card)))
+            .border(1.dp, Color(0x55F5C242), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(Color(0xFFFFE9A0), Color(0xFFD9962B)))),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(NexIcons.Crown, S.donateOpenCd, tint = Color(0xFF2A1B00), modifier = Modifier.size(20.dp))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(S.donateTitle, style = Typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+            Text(S.donateEntrySub, style = Typography.bodySmall, color = colors.textMuted)
+        }
+    }
+}
+
+/** Kartu saran fitur gaya NORMAL (tata letak ori). */
+@Composable
+private fun ClassicFeedbackCard(onClick: () -> Unit) {
+    val colors = NexrifyAppTheme.colors
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp)
+            .clip(shape)
+            .background(colors.card)
+            .border(1.dp, colors.border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(38.dp).clip(CircleShape).background(colors.border),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(NexIcons.Lightbulb, S.feedbackEntry, tint = colors.textPrimary, modifier = Modifier.size(20.dp))
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(S.feedbackEntry, style = Typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
+            Text(S.feedbackEntrySub, style = Typography.bodySmall, color = colors.textMuted)
         }
     }
 }
