@@ -20,6 +20,12 @@ class Strings(val english: Boolean) {
     val navHome get() = t("Beranda", "Home")
     val navSearch get() = t("Cari", "Search")
     val navLibrary get() = t("Koleksi", "Library")
+    val navProfile get() = t("Kamu", "You")
+    val profileSocialSection get() = t("Sosial", "Social")
+    val profileMoreSection get() = t("Lainnya", "More")
+    val profileSocialChatSub get() = t("Ngobrol bareng pendengar lain", "Chat with other listeners")
+    val profileSocialNotifSub get() = t("Balasan, sebutan, dan kabar terbaru", "Replies, mentions and updates")
+    val profileSocialMailSub get() = t("Pengumuman dari admin", "Announcements from the admin")
 
     // Umum
     val close get() = t("Tutup", "Close")
