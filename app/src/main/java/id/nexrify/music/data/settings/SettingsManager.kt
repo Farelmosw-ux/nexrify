@@ -13,6 +13,9 @@ enum class ThemeMode {
     SYSTEM, DARK, LIGHT
 }
 
+/** Gaya tampilan: NORMAL = tampilan asli Nexrify (monokrom, datar); LIQUID_GLASS = kaca translusen. */
+enum class ThemeStyle { NORMAL, LIQUID_GLASS }
+
 
 enum class AppLanguage { SYSTEM, INDONESIAN, ENGLISH }
 
@@ -55,6 +58,9 @@ class SettingsManager private constructor(private val context: Context) {
 
     private val _themeMode = MutableStateFlow(loadThemeMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode.asStateFlow()
+
+    private val _themeStyle = MutableStateFlow(loadThemeStyle())
+    val themeStyle: StateFlow<ThemeStyle> = _themeStyle.asStateFlow()
 
 
     private val _audioQuality = MutableStateFlow(loadAudioQuality())
@@ -149,6 +155,7 @@ class SettingsManager private constructor(private val context: Context) {
     /** Baca ulang semua pengaturan dari penyimpanan (setelah data akun diterapkan). */
     fun reloadFromPrefs() {
         _themeMode.value = loadThemeMode()
+        _themeStyle.value = loadThemeStyle()
         _audioQuality.value = loadAudioQuality()
         _downloadQuality.value = loadDownloadQuality()
         _audioSubQuality.value = loadSub(KEY_AUDIO_SUB, _audioQuality.value)
@@ -167,6 +174,19 @@ class SettingsManager private constructor(private val context: Context) {
         } catch (_: Exception) {
             ThemeMode.SYSTEM
         }
+    }
+
+    private fun loadThemeStyle(): ThemeStyle {
+        val name = prefs.getString(KEY_THEME_STYLE, ThemeStyle.NORMAL.name) ?: ThemeStyle.NORMAL.name
+        return when (name) {
+            "LIQUID_GLASS", "LIQUID_GLASS_V2" -> ThemeStyle.LIQUID_GLASS
+            else -> ThemeStyle.NORMAL
+        }
+    }
+
+    fun setThemeStyle(style: ThemeStyle) {
+        _themeStyle.value = style
+        prefs.edit().putString(KEY_THEME_STYLE, style.name).apply()
     }
 
     private fun loadAudioQuality(): AudioQuality {
@@ -285,6 +305,7 @@ class SettingsManager private constructor(private val context: Context) {
     companion object {
         private const val PREF_NAME = "nexrify_settings"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_THEME_STYLE = "theme_style"
         private const val KEY_AUDIO_QUALITY = "audio_quality"
         private const val KEY_DOWNLOAD_QUALITY = "download_quality"
         private const val KEY_AUDIO_SUB = "audio_sub_quality"
