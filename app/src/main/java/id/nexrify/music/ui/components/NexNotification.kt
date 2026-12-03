@@ -84,7 +84,14 @@ object NexNotifier {
     @Volatile
     private var counter = 0L
 
+    /**
+     * Saklar popup pemberitahuan dalam aplikasi. false = tidak ada banner yang tampil
+     * (semua pemanggil show/success/info/warning/error jadi tidak berefek). Ubah ke true untuk menyalakan lagi.
+     */
+    const val POPUPS_ENABLED = false
+
     fun show(kind: NoteKind, message: String, title: String? = null) {
+        if (!POPUPS_ENABLED) return
         val st = currentStrings()
         val resolvedTitle = title ?: when (kind) {
             NoteKind.SUCCESS -> st.noteSuccess
