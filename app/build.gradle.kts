@@ -117,6 +117,8 @@ dependencies {
 
     // Coil Image Loading
     implementation("io.coil-kt:coil-compose:2.6.0")
+    // Blur latar nyata untuk panel kaca melayang (nav bar, mini player)
+    implementation("dev.chrisbanes.haze:haze:0.7.3")
     // Panggilan suara (WebRTC prebuilt untuk Android)
     implementation("io.getstream:stream-webrtc-android:1.1.1")
 
