@@ -154,8 +154,8 @@ fun AuthScreen() {
                 val on = (lang == AppLanguage.ENGLISH) == S.english
                 Box(
                     modifier = Modifier.clickable { settings.setLanguage(lang) }
-                        .background(if (on) colors.accent.copy(alpha = 0.22f) else Color.Transparent).padding(horizontal = 14.dp, vertical = 8.dp)
-                ) { Text(label, color = if (on) colors.accent else colors.textSecondary, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                        .background(if (on) (if (NexrifyAppTheme.isGlass) colors.accent.copy(alpha = 0.22f) else colors.accent) else Color.Transparent).padding(horizontal = 14.dp, vertical = 8.dp)
+                ) { Text(label, color = if (on) (if (NexrifyAppTheme.isGlass) colors.accent else colors.background) else colors.textSecondary, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
             }
         }
 
@@ -172,22 +172,25 @@ fun AuthScreen() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nexGlass(RoundedCornerShape(32.dp), GlassLevel.Regular, floating = true)
-                    .padding(18.dp)
+                    .then(
+                        // NORMAL: tanpa panel pembungkus (tata letak ori); GLASS: satu panel kaca melayang.
+                        if (NexrifyAppTheme.isGlass) Modifier.nexGlass(RoundedCornerShape(32.dp), GlassLevel.Regular, floating = true).padding(18.dp)
+                        else Modifier
+                    )
             ) {
             Row(
-                modifier = Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(18.dp), GlassLevel.Thin).padding(4.dp),
+                modifier = Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(if (NexrifyAppTheme.isGlass) 18.dp else 14.dp), GlassLevel.Thin).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(false to S.authLogin, true to S.authRegister).forEach { (isRegister, label) ->
                     Box(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .background(if (register == isRegister) colors.accent.copy(alpha = 0.22f) else Color.Transparent)
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(if (NexrifyAppTheme.isGlass) 14.dp else 11.dp))
+                            .background(if (register == isRegister) (if (NexrifyAppTheme.isGlass) colors.accent.copy(alpha = 0.22f) else colors.accent) else Color.Transparent)
                             .clickable(enabled = !busy) { register = isRegister; errorCode = null }
                             .padding(vertical = 11.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = if (register == isRegister) colors.accent else colors.textSecondary, fontWeight = FontWeight.Bold)
+                        Text(label, color = if (register == isRegister) (if (NexrifyAppTheme.isGlass) colors.accent else colors.background) else colors.textSecondary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
