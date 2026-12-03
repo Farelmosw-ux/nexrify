@@ -8,6 +8,7 @@ sealed class Screen(val route: String, val icon: ImageVector) {
     object Home : Screen("home", NexIcons.Home)
     object Search : Screen("search", NexIcons.Search)
     object Library : Screen("library", NexIcons.LibraryMusic)
+    object Profile : Screen("profile", NexIcons.Person)
 
     /** Halaman pencarian tersendiri (riwayat, saran, hasil). Bukan item di bottom bar. */
     object SearchPage {
@@ -20,9 +21,10 @@ sealed class Screen(val route: String, val icon: ImageVector) {
         Home -> s.navHome
         Search -> s.navSearch
         Library -> s.navLibrary
+        Profile -> s.navProfile
     }
 
     companion object {
-        val bottomNavItems = listOf(Home, Search, Library)
+        val bottomNavItems = listOf(Home, Search, Library, Profile)
     }
 }
