@@ -39,6 +39,7 @@ import androidx.media3.common.Player
 import id.nexrify.music.MainActivity
 import id.nexrify.music.R
 import id.nexrify.music.data.settings.SettingsManager
+import id.nexrify.music.data.settings.ThemeStyle
 import id.nexrify.music.service.PlaybackBridge
 import java.net.HttpURLConnection
 import java.net.URL
@@ -261,6 +262,7 @@ class MusicCapsuleController(
             params = lp
             attached = true
             expanded = false
+            applyCapsuleMaterial()
             // View baru selalu kosong. Pasang lagi sampul terakhir, kalau tidak sampul hilang tiap kapsul
             // muncul ulang (misalnya setelah keluar dari aplikasi) karena key sampulnya tidak berubah.
             placeholderShown = false
@@ -322,6 +324,7 @@ class MusicCapsuleController(
         setCorners(top = dp(COLLAPSED_HEIGHT_DP / 2).toFloat(), bottom = dp(COLLAPSED_HEIGHT_DP / 2).toFloat())
         container.background = background
         container.elevation = dp(6).toFloat()
+        applyCapsuleMaterial()
 
         content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -755,6 +758,7 @@ class MusicCapsuleController(
         val lp = params ?: return
         if (expanded == value) return
         expanded = value
+        applyCapsuleMaterial()
         handler.removeCallbacks(autoCollapse)
 
         val metrics = context.resources.displayMetrics
@@ -847,6 +851,60 @@ class MusicCapsuleController(
 
     private fun setCorners(top: Float, bottom: Float) {
         background.cornerRadii = floatArrayOf(top, top, top, top, bottom, bottom, bottom, bottom)
+    }
+
+    /** True bila tema Liquid Glass aktif: kapsul memakai material kaca smoky, bukan hitam solid. */
+    private fun glassActive(): Boolean = try {
+        SettingsManager.getInstance().themeStyle.value == ThemeStyle.LIQUID_GLASS
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Material kapsul. Gaya Normal: hitam solid (tampilan asli). Liquid Glass: permukaan smoky #66141414 dengan
+     * border putih tipis #38FFFFFF; blur latar nyata (28dp) lewat blur-behind jendela pada Android 12+.
+     * Tanpa dukungan blur, permukaan dibuat lebih pekat supaya teks tetap terbaca.
+     */
+    private fun applyCapsuleMaterial() {
+        val glass = glassActive()
+        if (!glass) {
+            background.setColor(Color.BLACK)
+            background.setStroke(0, Color.TRANSPARENT)
+            updateWindowBlur(false)
+            return
+        }
+        val blurOk = windowBlurAvailable()
+        background.setColor(if (blurOk) 0x66141414 else 0xE6141414.toInt())
+        background.setStroke(dp(1).coerceAtLeast(1), 0x38FFFFFF)
+        updateWindowBlur(blurOk)
+    }
+
+    private fun windowBlurAvailable(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        return try {
+            windowManager.isCrossWindowBlurEnabled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun updateWindowBlur(enabled: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val lp = params ?: return
+        val view = root ?: return
+        val has = (lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND) != 0
+        if (enabled == has) return
+        if (enabled) {
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            lp.blurBehindRadius = dp(28)
+        } else {
+            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+            lp.blurBehindRadius = 0
+        }
+        try {
+            windowManager.updateViewLayout(view, lp)
+        } catch (_: Exception) {
+        }
     }
 
     private fun dp(value: Int): Int = (value * density).toInt()
