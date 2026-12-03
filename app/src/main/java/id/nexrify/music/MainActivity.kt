@@ -113,6 +113,7 @@ import id.nexrify.music.ui.components.MiniPlayer
 import id.nexrify.music.ui.components.NavTabItem
 import id.nexrify.music.ui.components.NexAmbientBackdrop
 import id.nexrify.music.ui.components.glassBlurSource
+import id.nexrify.music.ui.components.nexAmbientBackdrop
 import id.nexrify.music.ui.components.NexFloatingNavBar
 import id.nexrify.music.ui.navigation.Screen
 import id.nexrify.music.ui.screens.HomeScreen
@@ -264,7 +265,12 @@ class MainActivity : ComponentActivity() {
             val themeStyle by viewModel.themeStyle.collectAsState()
             val hazeState = remember { dev.chrisbanes.haze.HazeState() }
             val language by viewModel.settingsManager.language.collectAsState()
-            val strings = remember(language) { Strings(viewModel.settingsManager.isEnglish()) }
+            // configChanges menahan "locale", jadi activity tidak dibuat ulang saat bahasa sistem berganti.
+            // Ambil locale dari konfigurasi yang diamati supaya teks ikut berubah langsung.
+            val systemLocaleTag = androidx.compose.ui.platform.LocalConfiguration.current.let {
+                androidx.core.os.ConfigurationCompat.getLocales(it).get(0)?.language.orEmpty()
+            }
+            val strings = remember(language, systemLocaleTag) { Strings(viewModel.settingsManager.isEnglish()) }
             val initialLoadDone by viewModel.initialLoadDone.collectAsState()
 
             // Panggilan suara tanpa musik: begitu panggilan dimulai, jeda pemutar kalau sedang memutar.
@@ -532,7 +538,14 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                         }
                     }
                 } else if (showNav) {
-                    val navItems = Screen.bottomNavItems.map { NavTabItem(it.route, it.title(S), it.icon, it.icon) }
+                    val navChatUnread by id.nexrify.music.data.chat.ChatManager.getInstance().mentionUnread.collectAsState()
+                    val navNotifUnread by id.nexrify.music.data.notif.NotifCenter.getInstance().unread.collectAsState()
+                    val navDmUnread by id.nexrify.music.data.chat.DmManager.getInstance().unread.collectAsState()
+                    val navMailUnread by id.nexrify.music.data.mailbox.MailboxManager.getInstance().unreadCount.collectAsState()
+                    val profileBadge = navChatUnread + navNotifUnread + navDmUnread + navMailUnread > 0
+                    val navItems = Screen.bottomNavItems.map {
+                        NavTabItem(it.route, it.title(S), it.icon, it.icon, badge = it == Screen.Profile && profileBadge)
+                    }
                     val navigateTo: (String) -> Unit = { route ->
                         navController.navigate(route) {
                             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -554,16 +567,31 @@ fun MainAppScreen(viewModel: MusicViewModel) {
             }
         ) { innerPadding ->
             val glassHaze = id.nexrify.music.ui.components.LocalHazeState.current
+            val isGlassNow = id.nexrify.music.ui.theme.NexrifyAppTheme.isGlass
+            // Gaya Glass: konten digambar sampai dasar layar supaya navbar dan mini player benar-benar
+            // mengaburkan apa yang ada di belakangnya (seperti kaca). Gaya Normal tetap berhenti di atas navbar.
+            val navBarHeight = if (isGlassNow) innerPadding.calculateBottomPadding() else 0.dp
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .padding(
+                        top = innerPadding.calculateTopPadding(),
+                        bottom = if (isGlassNow) 0.dp else innerPadding.calculateBottomPadding()
+                    )
             ) {
-                // Konten layar = sumber blur. Mini player (saudara Column ini, digambar di atasnya) mengaburkan konten di bawahnya.
+              androidx.compose.runtime.CompositionLocalProvider(
+                id.nexrify.music.ui.components.LocalContentBottomInset provides navBarHeight
+              ) {
+                // Konten layar + latar ambient = sumber blur. Navbar dan mini player (digambar di atasnya) mengaburkannya.
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (glassHaze != null) Modifier.glassBlurSource(glassHaze, enabled = id.nexrify.music.ui.theme.NexrifyAppTheme.isGlass) else Modifier)
+                        .then(
+                            if (glassHaze != null && isGlassNow) Modifier
+                                .glassBlurSource(glassHaze, enabled = true)
+                                .nexAmbientBackdrop()
+                            else Modifier
+                        )
                 ) {
                     val online by viewModel.isOnline.collectAsState()
                     if (!online) {
@@ -680,15 +708,27 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                     composable(Screen.Library.route) {
                         LibraryScreen(viewModel = viewModel)
                     }
+                    composable(Screen.Profile.route) {
+                        id.nexrify.music.ui.screens.ProfileScreen(
+                            viewModel = viewModel,
+                            onOpenChat = { navController.navigate("chat?seq=0") },
+                            onOpenNotifications = { navController.navigate("notifications") },
+                            onOpenMailbox = { navController.navigate("mailbox") },
+                            onOpenDm = { navController.navigate("dm") },
+                            onOpenDonate = { navController.navigate("donate") },
+                            onOpenFeedback = { navController.navigate("feedback") }
+                        )
+                    }
                 }
                 }
+              }
 
                 // Tombol kecil untuk memunculkan lagi mini player yang tadi ditutup.
                 if (currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true && currentTrack != null && !isExpanded && currentTrack!!.id == dismissedTrackId) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 16.dp, bottom = 12.dp)
+                            .padding(end = 16.dp, bottom = 12.dp + navBarHeight)
                             .size(52.dp)
                             .clip(androidx.compose.foundation.shape.CircleShape)
                             .background(colors.surface)
@@ -725,7 +765,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                         onDismiss = { dismissedTrackId = currentTrack?.id },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = 8.dp)
+                            .padding(bottom = 8.dp + navBarHeight)
                     )
                 }
 
@@ -734,7 +774,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                     id.nexrify.music.ui.components.MubarReturnPill(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = if (currentTrack != null && currentTrack!!.id != dismissedTrackId) 164.dp else 96.dp)
+                            .padding(bottom = (if (currentTrack != null && currentTrack!!.id != dismissedTrackId) 164.dp else 96.dp) + navBarHeight)
                     )
                 }
             }
