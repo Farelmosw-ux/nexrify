@@ -56,35 +56,6 @@ val LightNexrifyColors = NexrifyColors(
     accentAlt = Color(0xFF3F3F46)
 )
 
-/** Gaya LIQUID_GLASS: palet sejuk dengan aksen biru-ungu, dipakai bersama panel kaca. */
-val GlassDarkNexrifyColors = NexrifyColors(
-    background = Color(0xFF07080D),
-    surface = Color(0xFF10131C),
-    card = Color(0xFF181C29),
-    border = Color(0x2EFFFFFF),
-    textPrimary = Color(0xFFF5F7FF),
-    textSecondary = Color(0xFFB4BDD0),
-    textMuted = Color(0xFF8590A6),
-    iconPrimary = Color(0xFFF5F7FF),
-    isDark = true,
-    accent = Color(0xFF8FD8FF),
-    accentAlt = Color(0xFFA5B4FC)
-)
-
-val GlassLightNexrifyColors = NexrifyColors(
-    background = Color(0xFFF3F5FA),
-    surface = Color(0xFFFFFFFF),
-    card = Color(0xFFEBEEF6),
-    border = Color(0x24000000),
-    textPrimary = Color(0xFF0B1020),
-    textSecondary = Color(0xFF4B5568),
-    textMuted = Color(0xFF7A8499),
-    iconPrimary = Color(0xFF0B1020),
-    isDark = false,
-    accent = Color(0xFF0A7CC4),
-    accentAlt = Color(0xFF5B6CFF)
-)
-
 val LocalNexrifyColors = staticCompositionLocalOf { DarkNexrifyColors }
 
 /** Gaya tema aktif. Komponen dan layar membaca ini untuk memilih tata letak/tampilan Normal vs Liquid Glass. */
@@ -146,10 +117,9 @@ fun NexrifyTheme(
     }
 
     val colorScheme = if (isDark) DarkColorScheme else LightColorScheme
-    val nexrifyColors = when (themeStyle) {
-        ThemeStyle.NORMAL -> if (isDark) DarkNexrifyColors else LightNexrifyColors
-        ThemeStyle.LIQUID_GLASS -> if (isDark) GlassDarkNexrifyColors else GlassLightNexrifyColors
-    }
+    // Warna asli Nexrify dipakai di SEMUA gaya. Liquid Glass tidak boleh mengganti background, surface, card,
+    // tipografi, atau ikon; material kaca memakai token terpisah (lihat GlassTokens di Color.kt).
+    val nexrifyColors = if (isDark) DarkNexrifyColors else LightNexrifyColors
 
     val resolvedColorScheme = colorScheme.copy(
         primary = nexrifyColors.accent,
