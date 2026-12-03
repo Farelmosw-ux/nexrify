@@ -66,7 +66,9 @@ fun ProfileMenuSheet(
     onLoginClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onOpenSettingsClick: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** false = isi profil ditampilkan langsung di layar (tab Kamu), bukan di bottom sheet. */
+    asSheet: Boolean = true
 ) {
     val colors = NexrifyAppTheme.colors
     var showStatsDialog by remember { mutableStateOf(false) }
@@ -84,25 +86,12 @@ fun ProfileMenuSheet(
         AvatarViewerDialog(user = viewerUser, onDismiss = { showAvatarViewer = false })
     }
 
-    NexModalSheet(
-        onDismissRequest = onDismiss,
-        containerColor = colors.background,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(vertical = 10.dp)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(colors.border)
-            )
-        }
-    ) {
+    val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 36.dp)
+                .padding(horizontal = if (asSheet) 20.dp else 0.dp)
+                .padding(bottom = if (asSheet) 36.dp else 0.dp)
         ) {
             // Kartu akun Nexrify: nama, foto, edit profil, keluar
             val nexUser by AccountManager.getInstance().user.collectAsState()
@@ -207,7 +196,7 @@ fun ProfileMenuSheet(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // 0. Pesan pribadi (hanya kalau sudah login)
-                if (account != null) {
+                if (account != null && asSheet) {
                     val dmUnread by id.nexrify.music.data.chat.DmManager.getInstance().unread.collectAsState()
                     DrawerMenuItem(
                         icon = NexIcons.Send,
@@ -248,6 +237,25 @@ fun ProfileMenuSheet(
                 )
             }
         }
+    }
+
+    if (asSheet) {
+        NexModalSheet(
+            onDismissRequest = onDismiss,
+            containerColor = colors.background,
+            dragHandle = {
+                Box(
+                    modifier = Modifier
+                        .padding(vertical = 10.dp)
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(colors.border)
+                )
+            }
+        ) { body() }
+    } else {
+        body()
     }
 
     // Listening Stats Dialog
