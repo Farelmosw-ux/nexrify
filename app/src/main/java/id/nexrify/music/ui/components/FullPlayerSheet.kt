@@ -93,6 +93,7 @@ fun FullPlayerSheet(
     var isCuttingBg by remember { mutableStateOf(false) }
 
     val colors = NexrifyAppTheme.colors
+    val isGlass = NexrifyAppTheme.isGlass
     val isEn = S.english
 
     // Load cover bitmap untuk poster live
@@ -142,7 +143,13 @@ fun FullPlayerSheet(
 
             Row(
                 modifier = Modifier
-                    .nexGlass(RoundedCornerShape(50), GlassLevel.Thick)
+                    .then(
+                        if (isGlass) Modifier.nexGlass(RoundedCornerShape(50), GlassLevel.Thick)
+                        else Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.52f))
+                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+                    )
                     .padding(3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -169,7 +176,7 @@ fun FullPlayerSheet(
         // BAGIAN ATAS: sampul persegi rapi (Normal) atau poster live (Poster)
         // -------------------------------------------------------------
         if (visualMode == PlayerVisualMode.NORMAL) {
-            val artShape = RoundedCornerShape(34.dp)
+            val artShape = RoundedCornerShape(if (isGlass) 34.dp else 28.dp)
             Box(modifier = Modifier.fillMaxWidth()) {
                 // Latar blur dari sampul yang sama, memudar ke warna latar
                 AsyncImage(
@@ -202,10 +209,13 @@ fun FullPlayerSheet(
                             .fillMaxWidth()
                             .padding(horizontal = 36.dp)
                             .aspectRatio(1f)
-                            .shadow(28.dp, artShape, clip = false, ambientColor = colors.accent.copy(alpha = 0.35f), spotColor = colors.accent.copy(alpha = 0.45f))
+                            .then(
+                                if (isGlass) Modifier.shadow(28.dp, artShape, clip = false, ambientColor = colors.accent.copy(alpha = 0.35f), spotColor = colors.accent.copy(alpha = 0.45f))
+                                else Modifier.shadow(24.dp, artShape, clip = false)
+                            )
                             .clip(artShape)
                             .background(colors.card)
-                            .border(0.75.dp, Color.White.copy(alpha = 0.28f), artShape)
+                            .then(if (isGlass) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.28f), artShape) else Modifier)
                     ) {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
@@ -414,13 +424,17 @@ fun FullPlayerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nexGlass(RoundedCornerShape(32.dp), GlassLevel.Regular, floating = true)
-                    .glassTouchLight()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .then(
+                        if (isGlass) Modifier
+                            .nexGlass(RoundedCornerShape(32.dp), GlassLevel.Regular, floating = true)
+                            .glassTouchLight()
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                        else Modifier
+                    )
             ) {
             PlayerScrubber(viewModel = viewModel, track = track)
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (isGlass) 10.dp else 14.dp))
 
             // Transport: acak, sebelumnya, putar/jeda, berikutnya, ulang
             Row(
@@ -432,7 +446,7 @@ fun FullPlayerSheet(
                     Icon(
                         imageVector = NexIcons.Shuffle,
                         contentDescription = S.cd("Shuffle"),
-                        tint = if (isShuffle) colors.accent else colors.textSecondary.copy(alpha = 0.5f),
+                        tint = if (isShuffle) (if (isGlass) colors.accent else colors.textPrimary) else colors.textSecondary.copy(alpha = if (isGlass) 0.5f else 0.4f),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -449,9 +463,15 @@ fun FullPlayerSheet(
                 Box(
                     modifier = Modifier
                         .size(72.dp)
-                        .shadow(16.dp, CircleShape, clip = false, ambientColor = colors.accent.copy(alpha = 0.5f), spotColor = colors.accent.copy(alpha = 0.6f))
+                        .then(
+                            if (isGlass) Modifier.shadow(16.dp, CircleShape, clip = false, ambientColor = colors.accent.copy(alpha = 0.5f), spotColor = colors.accent.copy(alpha = 0.6f))
+                            else Modifier
+                        )
                         .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(colors.accent, colors.accentAlt))),
+                        .then(
+                            if (isGlass) Modifier.background(Brush.linearGradient(listOf(colors.accent, colors.accentAlt)))
+                            else Modifier.background(colors.textPrimary)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isLoading) {
@@ -479,7 +499,7 @@ fun FullPlayerSheet(
 
                 IconButton(onClick = onRepeatClick, modifier = Modifier.size(44.dp)) {
                     val icon = if (repeatMode == Player.REPEAT_MODE_ONE) NexIcons.RepeatOne else NexIcons.Repeat
-                    val tint = if (repeatMode != Player.REPEAT_MODE_OFF) colors.accent else colors.textSecondary.copy(alpha = 0.5f)
+                    val tint = if (repeatMode != Player.REPEAT_MODE_OFF) (if (isGlass) colors.accent else colors.textPrimary) else colors.textSecondary.copy(alpha = if (isGlass) 0.5f else 0.4f)
                     Icon(imageVector = icon, contentDescription = S.cd("Repeat"), tint = tint, modifier = Modifier.size(22.dp))
                 }
             }
@@ -593,8 +613,11 @@ private fun PlayerRoundButton(icon: androidx.compose.ui.graphics.vector.ImageVec
     IconButton(
         onClick = onClick,
         modifier = Modifier
-            .size(40.dp)
-            .nexGlass(CircleShape, GlassLevel.Thick)
+            .size(if (NexrifyAppTheme.isGlass) 40.dp else 38.dp)
+            .then(
+                if (NexrifyAppTheme.isGlass) Modifier.nexGlass(CircleShape, GlassLevel.Thick)
+                else Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+            )
     ) {
         Icon(imageVector = icon, contentDescription = desc, tint = Color.White, modifier = Modifier.size(iconSize))
     }
