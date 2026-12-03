@@ -187,7 +187,6 @@ fun HomeScreen(
                             NotifTopButton(unread = notifUnread, onClick = onOpenNotifications)
                             DmTopButton(onClick = onOpenDm)
                             MailboxTopButton(unread = unreadMail, onClick = onOpenMailbox)
-                            AccountTopButton(account = currentAccount, onClick = { showProfileMenu = true })
                         }
                     }
                     @Composable
@@ -222,29 +221,7 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 4.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Kapsul kaca berisi pintasan sosial dan kotak masuk.
-                    Row(
-                        modifier = Modifier
-                            .nexGlass(CircleShape, GlassLevel.Regular)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ChatTopButton(unread = chatUnread, onClick = onOpenChat)
-                        NotifTopButton(unread = notifUnread, onClick = onOpenNotifications)
-                        DmTopButton(onClick = onOpenDm)
-                        MailboxTopButton(unread = unreadMail, onClick = onOpenMailbox)
-                    }
-                    Spacer(modifier = Modifier.weight(1f))
-                    StreakChip(streak, onClick = { showStreak = true })
-                    Spacer(modifier = Modifier.width(10.dp))
-                    AccountTopButton(account = currentAccount, onClick = { showProfileMenu = true })
-                }
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(28.dp))
                 Text(
                     text = greeting,
                     style = Typography.headlineLarge.copy(fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp),
@@ -348,7 +325,7 @@ fun HomeScreen(
                                 onMoreClick = { trackForPlaylist = track }
                             )
                         }
-                        item { Spacer(modifier = Modifier.height(100.dp)) }
+                        item { Spacer(modifier = Modifier.height(100.dp + id.nexrify.music.ui.components.LocalContentBottomInset.current)) }
                     }
                 }
             } else if (isLoadingTrending) {
@@ -489,7 +466,7 @@ fun HomeScreen(
                             onMoreClick = { trackForPlaylist = track }
                         )
                     }
-                    item { Spacer(modifier = Modifier.height(100.dp)) }
+                    item { Spacer(modifier = Modifier.height(100.dp + id.nexrify.music.ui.components.LocalContentBottomInset.current)) }
                 }
             }
         }
@@ -930,7 +907,7 @@ private fun FeedbackEntryCard(onClick: () -> Unit, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun ChatTopButton(unread: Int, onClick: () -> Unit) {
+internal fun ChatTopButton(unread: Int, onClick: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
         Box(
@@ -964,7 +941,7 @@ private fun ChatTopButton(unread: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NotifTopButton(unread: Int, onClick: () -> Unit) {
+internal fun NotifTopButton(unread: Int, onClick: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
         Box(
@@ -981,7 +958,7 @@ private fun NotifTopButton(unread: Int, onClick: () -> Unit) {
 }
 
 @Composable
-private fun DmTopButton(onClick: () -> Unit) {
+internal fun DmTopButton(onClick: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     val unread by DmManager.getInstance().unread.collectAsState()
     Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
@@ -1016,7 +993,7 @@ private fun DmTopButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun MailboxTopButton(unread: Int, onClick: () -> Unit) {
+internal fun MailboxTopButton(unread: Int, onClick: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
         Box(
