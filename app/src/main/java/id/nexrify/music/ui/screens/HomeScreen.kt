@@ -71,7 +71,6 @@ import id.nexrify.music.data.streak.StreakInfo
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.components.AddToPlaylistDialog
 import id.nexrify.music.ui.components.GlassLevel
-import id.nexrify.music.ui.components.glassTouchLight
 import id.nexrify.music.ui.components.nexGlass
 import id.nexrify.music.ui.components.LoginWebViewDialog
 import id.nexrify.music.ui.components.NexAvatar
@@ -130,7 +129,7 @@ fun HomeScreen(
     val genres = listOf("Semua", "Pop", "Lo-Fi", "Rock", "Acoustic", "Anime", "Hip-Hop", "R&B", "Top Global")
 
     val colors = NexrifyAppTheme.colors
-    val isGlass = NexrifyAppTheme.isGlass
+    val isGlass = false
     val homeListState = rememberLazyListState()
     var localNow by remember { mutableStateOf(ZonedDateTime.now()) }
     LaunchedEffect(Unit) {
@@ -865,7 +864,6 @@ private fun DonateEntryCard(onClick: () -> Unit, modifier: Modifier = Modifier) 
     Column(
         modifier = modifier
             .nexGlass(RoundedCornerShape(24.dp), GlassLevel.Regular, tint = gold)
-            .glassTouchLight()
             .clickable(onClick = onClick)
             .padding(14.dp)
     ) {
@@ -890,7 +888,6 @@ private fun FeedbackEntryCard(onClick: () -> Unit, modifier: Modifier = Modifier
     Column(
         modifier = modifier
             .nexGlass(RoundedCornerShape(24.dp), GlassLevel.Regular)
-            .glassTouchLight()
             .clickable(onClick = onClick)
             .padding(14.dp)
     ) {
