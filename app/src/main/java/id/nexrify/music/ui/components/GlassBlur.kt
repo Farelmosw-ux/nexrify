@@ -18,6 +18,7 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
 import id.nexrify.music.data.settings.ThemeStyle
+import id.nexrify.music.ui.theme.GlassTokens
 import id.nexrify.music.ui.theme.LocalThemeStyle
 
 /**
@@ -33,29 +34,44 @@ fun Modifier.glassBlurSource(state: HazeState, enabled: Boolean): Modifier =
     if (enabled && glassBlurSupported) this.haze(state = state) else this
 
 /** Buramkan apa yang ada di belakang panel ini. Panel harus digambar di atas (bukan di dalam) area sumber. */
-fun Modifier.glassBlurBehind(state: HazeState, shape: Shape, tint: Color, radius: Dp = 26.dp): Modifier =
+fun Modifier.glassBlurBehind(state: HazeState, shape: Shape, tint: Color, radius: Dp = GlassTokens.BlurRadiusDp.dp): Modifier =
     this.hazeChild(
         state = state,
         shape = shape,
-        style = HazeStyle(tint = tint, blurRadius = radius, noiseFactor = 0.04f)
+        style = HazeStyle(tint = tint, blurRadius = radius, noiseFactor = GlassTokens.NoiseFactor)
     )
 
 /**
- * Buramkan jendela di belakang dialog (blur-behind milik sistem, Android 12+). Panggil di dalam isi Dialog.
- * Hanya aktif di gaya Glass.
+ * Buramkan jendela di belakang dialog atau bottom sheet (blur-behind milik sistem, Android 12+). Panggil di dalam
+ * isi Dialog/ModalBottomSheet. Hanya aktif di gaya Glass. Aman dipanggil di jendela mana pun: bila jendela tidak
+ * bisa ditemukan atau perangkat tidak mendukung, tidak terjadi apa-apa (permukaan kaca tetap translusen).
  */
 @Composable
-fun GlassWindowBlur(radius: Dp = 24.dp) {
+fun GlassWindowBlur(radius: Dp = GlassTokens.BlurRadiusDp.dp) {
     if (LocalThemeStyle.current != ThemeStyle.LIQUID_GLASS || !glassBlurSupported) return
     val view = LocalView.current
     val px = with(LocalDensity.current) { radius.roundToPx() }
     SideEffect {
-        val window = (view.parent as? DialogWindowProvider)?.window
-        if (window != null) {
-            window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            val lp = window.attributes
-            lp.blurBehindRadius = px
-            window.attributes = lp
+        try {
+            val dialogWindow = (view.parent as? DialogWindowProvider)?.window
+            if (dialogWindow != null) {
+                dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                val lp = dialogWindow.attributes
+                lp.blurBehindRadius = px
+                dialogWindow.attributes = lp
+            } else {
+                // ModalBottomSheet versi baru memakai jendela sendiri (bukan DialogWindowProvider).
+                val rootView = view.rootView
+                val lp = rootView.layoutParams as? WindowManager.LayoutParams
+                if (lp != null) {
+                    lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    lp.blurBehindRadius = px
+                    val wm = view.context.getSystemService(android.content.Context.WINDOW_SERVICE) as? WindowManager
+                    wm?.updateViewLayout(rootView, lp)
+                }
+            }
+        } catch (_: Exception) {
+            // Tanpa blur jendela: fallback translusen tetap dipakai.
         }
     }
 }
