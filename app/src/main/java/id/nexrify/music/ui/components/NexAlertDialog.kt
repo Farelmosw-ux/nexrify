@@ -36,10 +36,11 @@ fun NexAlertDialog(
 ) {
     val colors = NexrifyAppTheme.colors
     Dialog(onDismissRequest = onDismissRequest) {
+        GlassWindowBlur()
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thick, floating = true)
+                .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thick, floating = true, material = true, windowBlur = true, fixedDarkContent = false)
                 .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 14.dp)
         ) {
             if (title != null) {
