@@ -149,6 +149,27 @@ object NexIcons {
             "M18 6.5 C20.7 9.5 20.7 14.5 18 17.5"
         )
     }
+    val VolumeDown by lazy {
+        icon(
+            "VolumeDown",
+            "M3 10 V14 H7 L12 18 V6 L7 10 Z",
+            "M15.5 9 C16.8 10.5 16.8 13.5 15.5 15"
+        )
+    }
+    val OpenInFull by lazy {
+        icon(
+            "OpenInFull",
+            "M14 4 H20 V10", "M20 4 L13 11",
+            "M10 20 H4 V14", "M4 20 L11 13"
+        )
+    }
+    val Equalizer by lazy {
+        icon(
+            "Equalizer",
+            "M4 7 H20", "M4 17 H20",
+            circle(9f, 7f, 2.2f), circle(15f, 17f, 2.2f)
+        )
+    }
     val Share by lazy {
         icon(
             "Share",
