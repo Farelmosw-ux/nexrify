@@ -13,7 +13,18 @@ import java.io.IOException
 import java.util.UUID
 
 data class SongCommentNotif(val type: String, val song: String, val commentId: String, val from: String, val text: String, val ts: Long)
-data class SongComment(val id: String, val uid: String, val username: String, val display: String, val text: String, val ts: Long, val parentId: String, val likes: Int, val liked: Boolean, val edited: Boolean)
+data class SongComment(
+    val id: String, val uid: String, val username: String, val display: String, val text: String, val ts: Long,
+    val parentId: String, val likes: Int, val liked: Boolean, val edited: Boolean,
+    /** Jumlah per emoji reaksi (urutan mengikuti server). */
+    val reactions: Map<String, Int> = emptyMap(),
+    /** Reaksi milik saya, kosong bila belum bereaksi. */
+    val mine: String = ""
+)
+
+/** Reaksi yang didukung (harus sama dengan REACTIONS di api/song-comments.js). */
+val SONG_COMMENT_REACTIONS = listOf("\u2764\uFE0F", "\uD83D\uDE02", "\uD83D\uDD25", "\uD83D\uDC4F", "\uD83D\uDE2E", "\uD83D\uDE22", "\uD83D\uDC4D")
+
 object SongCommentsApi {
     private val client by lazy { HttpClientProvider.client }
     private val media = "application/json; charset=utf-8".toMediaType()
@@ -46,7 +57,29 @@ object SongCommentsApi {
         val j = call(post(JSONObject().put("action", "like").put("song", song).put("id", id)))
         return j.optBoolean("liked") to j.optInt("likes")
     }
+    /** Beri / ganti / batalkan reaksi (emoji sama dua kali = batal). Server lama tanpa reaksi: hati dipetakan ke suka. */
+    suspend fun react(song: String, id: String, emoji: String): Triple<Map<String, Int>, String, Int> {
+        val j = try {
+            call(post(JSONObject().put("action", "react").put("song", song).put("id", id).put("emoji", emoji)))
+        } catch (e: AccountError) {
+            if (e.code == "action" && emoji == SONG_COMMENT_REACTIONS.first()) {
+                val l = like(song, id)
+                return Triple(if (l.first) mapOf(emoji to l.second) else emptyMap(), if (l.first) emoji else "", l.second)
+            }
+            throw e
+        }
+        return Triple(parseReactions(j.optJSONObject("reactions")), j.optString("mine"), j.optInt("likes"))
+    }
+    suspend fun edit(song: String, id: String, text: String): SongComment =
+        parse(call(post(JSONObject().put("action", "edit").put("song", song).put("id", id).put("text", text))).getJSONObject("comment"))
     suspend fun delete(song: String, id: String) { call(post(JSONObject().put("action", "delete").put("song", song).put("id", id))) }
     private fun post(b: JSONObject) = Request.Builder().url(NexrifyLinks.SITE + "/api/song-comments").post(b.toString().toRequestBody(media)).header("Authorization", "Bearer ${token()}").build()
-    private fun parse(o: JSONObject) = SongComment(o.optString("id"), o.optString("uid"), o.optString("username"), o.optString("display"), o.optString("text"), o.optLong("ts"), o.optString("parentId"), o.optInt("likes"), o.optBoolean("liked"), o.optBoolean("edited"))
+    private fun parse(o: JSONObject) = SongComment(o.optString("id"), o.optString("uid"), o.optString("username"), o.optString("display"), o.optString("text"), o.optLong("ts"), o.optString("parentId"), o.optInt("likes"), o.optBoolean("liked"), o.optBoolean("edited"), parseReactions(o.optJSONObject("reactions")), o.optString("mine"))
+    private fun parseReactions(o: JSONObject?): Map<String, Int> {
+        if (o == null) return emptyMap()
+        val out = LinkedHashMap<String, Int>()
+        val keys = o.keys()
+        while (keys.hasNext()) { val k = keys.next(); val n = o.optInt(k); if (n > 0) out[k] = n }
+        return out.entries.sortedByDescending { it.value }.associate { it.key to it.value }
+    }
 }
