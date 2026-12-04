@@ -63,7 +63,9 @@ fun PlayerQuickActions(
     modifier: Modifier = Modifier,
     /** Permintaan dari menu titik tiga (membuka sheet/aksi yang sama dengan deretan tombol ini). */
     request: PlayerQuickRequest? = null,
-    onRequestHandled: () -> Unit = {}
+    onRequestHandled: () -> Unit = {},
+    /** false = deretan tombol disembunyikan (aksinya hanya lewat menu titik tiga), sheet tetap aktif. */
+    showRow: Boolean = true
 ) {
     val context = LocalContext.current
     val offlineTracks by viewModel.offlineTracks.collectAsState()
@@ -108,7 +110,7 @@ fun PlayerQuickActions(
         onRequestHandled()
     }
 
-    Row(
+    if (showRow) Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -177,10 +179,6 @@ fun PlayerQuickActions(
         ShareChoiceSheet(
             onDismiss = { showShare = false },
             onFriend = if (id.nexrify.music.data.account.AccountManager.getInstance().isLoggedIn()) ({ showShare = false; showFriendPick = true }) else null,
-            onTogether = {
-                showShare = false
-                id.nexrify.music.data.mubar.MubarManager.getInstance().openSheet()
-            },
             onShareLink = {
                 showShare = false
                 runCatching {
