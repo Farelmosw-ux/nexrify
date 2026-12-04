@@ -383,14 +383,16 @@ private fun MubarConfirmDialog(isHost: Boolean, members: Int, maxMembers: Int, o
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShareChoiceSheet(onShareLink: () -> Unit, onTogether: () -> Unit, onDismiss: () -> Unit, onFriend: (() -> Unit)? = null) {
+fun ShareChoiceSheet(onShareLink: () -> Unit, onDismiss: () -> Unit, onFriend: (() -> Unit)? = null, onTogether: (() -> Unit)? = null) {
     val colors = NexrifyAppTheme.colors
     NexModalSheet(onDismissRequest = onDismiss, containerColor = colors.background, dragHandle = { MubarHandle() }) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
             Text(S.mubarShareTitle, style = Typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary)
             Spacer(Modifier.height(12.dp))
-            ChoiceRow(NexIcons.Group, S.mubarShareTogether, S.mubarShareTogetherSub, onTogether)
-            Spacer(Modifier.height(8.dp))
+            if (onTogether != null) {
+                ChoiceRow(NexIcons.Group, S.mubarShareTogether, S.mubarShareTogetherSub, onTogether)
+                Spacer(Modifier.height(8.dp))
+            }
             ChoiceRow(NexIcons.Share, S.mubarShareLink, S.mubarShareLinkSub, onShareLink)
             if (onFriend != null) {
                 Spacer(Modifier.height(8.dp))
