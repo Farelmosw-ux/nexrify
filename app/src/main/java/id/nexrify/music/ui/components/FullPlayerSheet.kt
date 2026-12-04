@@ -717,9 +717,7 @@ fun FullPlayerSheet(
                 val st = id.nexrify.music.i18n.currentStrings()
                 NexNotifier.success(st.menuLinkCopied, st.menuCopyLink)
             }
-        },
-        onComments = { showSongComments = true },
-        onQueue = { showQueue = true }
+        }
     )
     }
 
