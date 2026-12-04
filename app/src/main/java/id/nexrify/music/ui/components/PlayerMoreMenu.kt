@@ -59,7 +59,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import id.nexrify.music.data.download.DownloadState
 import id.nexrify.music.data.model.Track
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.icons.NexIcons
@@ -86,9 +85,7 @@ fun PlayerMoreMenu(
     onQuick: (PlayerQuickRequest) -> Unit,
     onPoster: () -> Unit,
     onTogether: () -> Unit,
-    onCopyLink: () -> Unit,
-    onComments: () -> Unit,
-    onQueue: () -> Unit
+    onCopyLink: () -> Unit
 ) {
     val progress = remember { Animatable(0f) }
     var present by remember { mutableStateOf(false) }
@@ -109,18 +106,11 @@ fun PlayerMoreMenu(
     BackHandler(enabled = visible) { onDismiss() }
 
     val colors = NexrifyAppTheme.colors
-    val isGlass = NexrifyAppTheme.isGlass
     val shape = RoundedCornerShape(28.dp)
     var menuLeft by remember { mutableFloatStateOf(0f) }
     var menuTop by remember { mutableFloatStateOf(0f) }
 
     val speed by viewModel.playbackSpeed.collectAsState()
-    val offlineTracks by viewModel.offlineTracks.collectAsState()
-    val downloads by viewModel.downloads.collectAsState()
-    val audioDevice by viewModel.audioDeviceState.collectAsState()
-    val isDownloaded = offlineTracks.any { it.track.id == track.id }
-    val dlState = downloads[track.id]?.state
-    val dlBusy = dlState is DownloadState.Downloading || dlState == DownloadState.Queued
 
     // Tutup menu dulu, lalu jalankan aksinya.
     fun act(block: () -> Unit): () -> Unit = { onDismiss(); block() }
@@ -163,12 +153,9 @@ fun PlayerMoreMenu(
                 }
                 .shadow(28.dp, shape, clip = false)
                 .clip(shape)
-                .then(
-                    if (isGlass) Modifier.nexGlass(shape, GlassLevel.Thick, floating = true, material = true, fixedDarkContent = false)
-                    else Modifier
-                        .background(colors.card.copy(alpha = 0.97f))
-                        .border(1.dp, colors.textPrimary.copy(alpha = 0.10f), shape)
-                )
+                // Latar PEKAT (tidak tembus pandang) supaya isi pemutar di belakang tidak terlihat menumpuk.
+                .background(colors.card.copy(alpha = 1f))
+                .border(1.dp, colors.textPrimary.copy(alpha = 0.10f), shape)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .verticalScroll(rememberScrollState())
         ) {
@@ -218,15 +205,9 @@ fun PlayerMoreMenu(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                MenuCircleAction(NexIcons.Add, S.actionPlaylist, false, act(onAddToPlaylist))
-                MenuCircleAction(NexIcons.Share, S.actionShare, false, act { onQuick(PlayerQuickRequest.SHARE) })
-                MenuCircleAction(NexIcons.Timer, S.actionSleep, false, act { onQuick(PlayerQuickRequest.SLEEP) })
-                MenuCircleAction(
-                    icon = if (isDownloaded) NexIcons.Check else NexIcons.Download,
-                    label = if (isDownloaded) S.actionDownloaded else S.actionDownload,
-                    active = isDownloaded || dlBusy,
-                    onClick = act { onQuick(PlayerQuickRequest.DOWNLOAD) }
-                )
+                MenuCircleAction(NexIcons.Add, S.actionPlaylist, act(onAddToPlaylist))
+                MenuCircleAction(NexIcons.Share, S.actionShare, act { onQuick(PlayerQuickRequest.SHARE) })
+                MenuCircleAction(NexIcons.Timer, S.actionSleep, act { onQuick(PlayerQuickRequest.SLEEP) })
             }
 
             MenuDivider(thick = true)
@@ -236,10 +217,6 @@ fun PlayerMoreMenu(
             MenuRow(NexIcons.ImageFrame, S.menuMakePoster, onClick = act(onPoster))
             MenuDivider()
             MenuRow(NexIcons.Group, S.menuListenTogether, onClick = act(onTogether))
-            MenuDivider()
-            MenuRow(NexIcons.ChatBubbleOutline, S.songComments, onClick = act(onComments))
-            MenuDivider()
-            MenuRow(NexIcons.QueueMusic, S.menuQueue, onClick = act(onQueue))
 
             MenuDivider(thick = true)
             MenuSection(S.menuSectionSound)
@@ -247,12 +224,6 @@ fun PlayerMoreMenu(
                 NexIcons.Speed, S.menuSpeedVoice,
                 value = if (speed == 1f) "1x" else "${(speed * 100f).roundToInt() / 100f}x",
                 onClick = act { onQuick(PlayerQuickRequest.SPEED) }
-            )
-            MenuDivider()
-            MenuRow(
-                NexIcons.VolumeUp, S.menuAudioOutput,
-                value = S.deviceLabel(audioDevice.title),
-                onClick = act { viewModel.openAudioOutputSettings() }
             )
             Spacer(Modifier.height(6.dp))
         }
@@ -315,7 +286,7 @@ private fun MenuRow(icon: ImageVector, label: String, value: String? = null, onC
 }
 
 @Composable
-private fun MenuCircleAction(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+private fun MenuCircleAction(icon: ImageVector, label: String, onClick: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -325,10 +296,10 @@ private fun MenuCircleAction(icon: ImageVector, label: String, active: Boolean, 
             Modifier
                 .size(54.dp)
                 .clip(CircleShape)
-                .background(if (active) colors.textPrimary else colors.textPrimary.copy(alpha = 0.10f)),
+                .background(colors.textPrimary.copy(alpha = 0.10f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = label, tint = if (active) colors.background else colors.textPrimary, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = label, tint = colors.textPrimary, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.height(6.dp))
         Text(
