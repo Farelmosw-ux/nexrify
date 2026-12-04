@@ -170,6 +170,13 @@ object NexIcons {
             circle(9f, 7f, 2.2f), circle(15f, 17f, 2.2f)
         )
     }
+    val Trash by lazy {
+        icon(
+            "Trash",
+            "M4 7 H20", "M9 7 V4.5 H15 V7",
+            "M6.5 7 L7.5 20 H16.5 L17.5 7", "M10 11 V16", "M14 11 V16"
+        )
+    }
     val Share by lazy {
         icon(
             "Share",
