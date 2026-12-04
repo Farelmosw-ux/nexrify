@@ -55,6 +55,8 @@ fun SyncedLyricsView(
     isExpanded: Boolean = false,
     onExpandToggle: (() -> Unit)? = null,
     onRetry: (() -> Unit)? = null,
+    /** Buka halaman lirik layar penuh. Jika diisi, tombol ini menggantikan panah expand setengah layar. */
+    onOpenFull: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val currentPositionMs by playbackPositionFlow.collectAsState()
@@ -108,7 +110,9 @@ fun SyncedLyricsView(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable(enabled = onExpandToggle != null) { onExpandToggle?.invoke() }
+                    modifier = Modifier.clickable(enabled = onOpenFull != null || onExpandToggle != null) {
+                        if (onOpenFull != null) onOpenFull() else onExpandToggle?.invoke()
+                    }
                 ) {
                     Text(
                         text = S.lyrics,
@@ -161,7 +165,19 @@ fun SyncedLyricsView(
                         )
                     }
 
-                    if (onExpandToggle != null) {
+                    if (onOpenFull != null) {
+                        IconButton(
+                            onClick = onOpenFull,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = NexIcons.OpenInFull,
+                                contentDescription = S.cd("Full screen lyrics"),
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    } else if (onExpandToggle != null) {
                         IconButton(
                             onClick = onExpandToggle,
                             modifier = Modifier.size(32.dp)
