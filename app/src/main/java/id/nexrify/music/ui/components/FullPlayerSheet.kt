@@ -76,6 +76,8 @@ fun FullPlayerSheet(
     onRepeatClick: () -> Unit,
     onFavoriteClick: () -> Unit,
     onDismiss: () -> Unit,
+    /** Buka pencarian untuk nama artis (pemanggil menutup pemutar lalu membuka halaman cari). */
+    onOpenArtist: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -94,6 +96,8 @@ fun FullPlayerSheet(
     var showSongComments by remember { mutableStateOf(false) }
     // Menu titik tiga (popover ala iPhone) + permintaan aksi cepat ke PlayerQuickActions
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showFullLyrics by remember { mutableStateOf(false) }
+    var showEqualizer by remember { mutableStateOf(false) }
     var moreAnchor by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     var quickRequest by remember { mutableStateOf<PlayerQuickRequest?>(null) }
 
@@ -607,6 +611,10 @@ fun FullPlayerSheet(
                     Icon(imageVector = icon, contentDescription = S.cd("Repeat"), tint = tint, modifier = Modifier.size(22.dp))
                 }
             }
+
+            Spacer(modifier = Modifier.height(if (isGlass) 8.dp else 12.dp))
+            // Volume musik sistem (tipis, menebal saat disentuh)
+            PlayerVolumeRow()
             }
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -647,7 +655,8 @@ fun FullPlayerSheet(
                 viewModel = viewModel,
                 onAddToPlaylist = { showAddToPlaylist = true },
                 request = quickRequest,
-                onRequestHandled = { quickRequest = null }
+                onRequestHandled = { quickRequest = null },
+                showRow = false
             )
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -664,6 +673,7 @@ fun FullPlayerSheet(
                     onRetry = { viewModel.retryLyrics() },
                     playbackPositionFlow = viewModel.playbackPosition,
                     onSeekTo = { viewModel.seekTo(it) },
+                    onOpenFull = { showFullLyrics = true },
                     isExpanded = isLyricsExpanded,
                     onExpandToggle = {
                         isLyricsExpanded = !isLyricsExpanded
@@ -678,22 +688,28 @@ fun FullPlayerSheet(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
-        val commentShape = RoundedCornerShape(16.dp)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 28.dp)
-                .nexGlass(commentShape, GlassLevel.Thin)
-                .clickable { showSongComments = true }
-                .padding(vertical = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(NexIcons.ChatBubbleOutline, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(S.songComments, style = Typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
-        }
+    }
+    // Halaman lirik layar penuh (masuk dari bawah, keluar ke bawah)
+    androidx.compose.animation.AnimatedVisibility(
+        visible = showFullLyrics,
+        enter = androidx.compose.animation.slideInVertically(
+            animationSpec = androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+        ) { it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)),
+        exit = androidx.compose.animation.slideOutVertically(
+            animationSpec = androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+        ) { it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(220))
+    ) {
+        FullLyricsScreen(
+            viewModel = viewModel,
+            track = track,
+            lyricsData = currentLyrics,
+            isLoading = isLoadingLyrics,
+            isPlaying = isPlaying,
+            onPlayPause = onPlayPauseClick,
+            onPrevious = onSkipPreviousClick,
+            onNext = onSkipNextClick,
+            onClose = { showFullLyrics = false }
+        )
     }
     PlayerMoreMenu(
         visible = showMoreMenu,
@@ -709,6 +725,9 @@ fun FullPlayerSheet(
             scope.launch { scrollState.animateScrollTo(0) }
         },
         onTogether = { id.nexrify.music.data.mubar.MubarManager.getInstance().openSheet() },
+        onComments = { showSongComments = true },
+        onOpenArtist = { onOpenArtist(track.artist) },
+        onEqualizer = { showEqualizer = true },
         onCopyLink = {
             runCatching {
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -719,6 +738,10 @@ fun FullPlayerSheet(
             }
         }
     )
+    }
+
+    if (showEqualizer) {
+        EqualizerSheet(onDismiss = { showEqualizer = false })
     }
 
     if (showAddToPlaylist) {
