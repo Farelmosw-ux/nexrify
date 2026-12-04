@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import id.nexrify.music.data.download.DownloadState
 import id.nexrify.music.data.model.Track
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.icons.NexIcons
@@ -85,7 +86,10 @@ fun PlayerMoreMenu(
     onQuick: (PlayerQuickRequest) -> Unit,
     onPoster: () -> Unit,
     onTogether: () -> Unit,
-    onCopyLink: () -> Unit
+    onCopyLink: () -> Unit,
+    onComments: () -> Unit,
+    onOpenArtist: () -> Unit,
+    onEqualizer: () -> Unit
 ) {
     val progress = remember { Animatable(0f) }
     var present by remember { mutableStateOf(false) }
@@ -111,6 +115,11 @@ fun PlayerMoreMenu(
     var menuTop by remember { mutableFloatStateOf(0f) }
 
     val speed by viewModel.playbackSpeed.collectAsState()
+    val offlineTracks by viewModel.offlineTracks.collectAsState()
+    val downloads by viewModel.downloads.collectAsState()
+    val isDownloaded = offlineTracks.any { it.track.id == track.id }
+    val dlState = downloads[track.id]?.state
+    val dlBusy = dlState is DownloadState.Downloading || dlState == DownloadState.Queued
 
     // Tutup menu dulu, lalu jalankan aksinya.
     fun act(block: () -> Unit): () -> Unit = { onDismiss(); block() }
@@ -205,21 +214,33 @@ fun PlayerMoreMenu(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                MenuCircleAction(NexIcons.Add, S.actionPlaylist, act(onAddToPlaylist))
-                MenuCircleAction(NexIcons.Share, S.actionShare, act { onQuick(PlayerQuickRequest.SHARE) })
-                MenuCircleAction(NexIcons.Timer, S.actionSleep, act { onQuick(PlayerQuickRequest.SLEEP) })
+                MenuCircleAction(NexIcons.Add, S.actionPlaylist, false, act(onAddToPlaylist))
+                MenuCircleAction(NexIcons.Share, S.actionShare, false, act { onQuick(PlayerQuickRequest.SHARE) })
+                MenuCircleAction(NexIcons.Timer, S.actionSleep, false, act { onQuick(PlayerQuickRequest.SLEEP) })
+                MenuCircleAction(
+                    icon = if (isDownloaded) NexIcons.Check else NexIcons.Download,
+                    label = if (isDownloaded) S.actionDownloaded else S.actionDownload,
+                    active = isDownloaded || dlBusy,
+                    onClick = act { onQuick(PlayerQuickRequest.DOWNLOAD) }
+                )
             }
 
             MenuDivider(thick = true)
             MenuSection(S.menuSectionSong)
+            MenuRow(NexIcons.Person, S.menuOpenArtist, onClick = act(onOpenArtist))
+            MenuDivider()
             MenuRow(NexIcons.Link, S.menuCopyLink, onClick = act(onCopyLink))
             MenuDivider()
             MenuRow(NexIcons.ImageFrame, S.menuMakePoster, onClick = act(onPoster))
             MenuDivider()
             MenuRow(NexIcons.Group, S.menuListenTogether, onClick = act(onTogether))
+            MenuDivider()
+            MenuRow(NexIcons.ChatBubbleOutline, S.songComments, onClick = act(onComments))
 
             MenuDivider(thick = true)
             MenuSection(S.menuSectionSound)
+            MenuRow(NexIcons.Equalizer, S.menuEqualizer, onClick = act(onEqualizer))
+            MenuDivider()
             MenuRow(
                 NexIcons.Speed, S.menuSpeedVoice,
                 value = if (speed == 1f) "1x" else "${(speed * 100f).roundToInt() / 100f}x",
@@ -286,7 +307,7 @@ private fun MenuRow(icon: ImageVector, label: String, value: String? = null, onC
 }
 
 @Composable
-private fun MenuCircleAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun MenuCircleAction(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -296,10 +317,10 @@ private fun MenuCircleAction(icon: ImageVector, label: String, onClick: () -> Un
             Modifier
                 .size(54.dp)
                 .clip(CircleShape)
-                .background(colors.textPrimary.copy(alpha = 0.10f)),
+                .background(if (active) colors.textPrimary else colors.textPrimary.copy(alpha = 0.10f)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = label, tint = colors.textPrimary, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = label, tint = if (active) colors.background else colors.textPrimary, modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.height(6.dp))
         Text(
