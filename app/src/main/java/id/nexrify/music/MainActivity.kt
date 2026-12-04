@@ -398,30 +398,14 @@ class MainActivity : ComponentActivity() {
                             exit = fadeOut(tween(300))
                         ) {
                             val colors = id.nexrify.music.ui.theme.NexrifyAppTheme.colors
-                            Column(
+                            // Satu-satunya layar loading: animasi ketik "Nexrify" + garis progres dengan persen.
+                            id.nexrify.music.ui.components.NexLaunchLoading(
+                                progress = loadProgress,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(colors.background)
-                                    .padding(horizontal = 44.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
-                            ) {
-                                Text(
-                                    text = "Nexrify",
-                                    color = colors.textPrimary,
-                                    fontFamily = FredokaFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 38.sp
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = S.loadingSub,
-                                    color = colors.textMuted,
-                                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
-                                )
-                                Spacer(Modifier.height(36.dp))
-                                NexLoading(progress = loadProgress)
-                            }
+                                    .padding(horizontal = 44.dp)
+                            )
                         }
                     }
                 }
