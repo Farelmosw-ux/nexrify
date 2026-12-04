@@ -10,6 +10,9 @@ object PlaybackBridge {
     /** True kalau lagu yang sedang diputar ada di favorit. */
     val isFavorite = MutableStateFlow(false)
 
+    /** Lirik lagu aktif (diisi ViewModel) supaya kapsul bisa menampilkan baris yang sedang dinyanyikan. */
+    val lyrics = MutableStateFlow<id.nexrify.music.data.lyrics.LyricsData?>(null)
+
     /** True saat ViewModel sedang menyiapkan lagu (ganti lagu). Kapsul tidak boleh menghilang di saat ini. */
     val isLoading = MutableStateFlow(false)
 
