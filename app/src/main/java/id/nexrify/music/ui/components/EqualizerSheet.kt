@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
@@ -40,6 +41,7 @@ import kotlin.math.roundToInt
  * Ekualiser: saklar, preset bawaan perangkat, slider tiap band frekuensi, dan penguat bass.
  * Efeknya nyata (android.media.audiofx pada sesi audio pemutar) dan tersimpan.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EqualizerSheet(onDismiss: () -> Unit) {
     val colors = NexrifyAppTheme.colors
