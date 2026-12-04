@@ -839,7 +839,14 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                     onShuffleClick = { viewModel.toggleShuffle() },
                     onRepeatClick = { viewModel.toggleRepeat() },
                     onFavoriteClick = { viewModel.toggleFavorite(track) },
-                    onDismiss = { viewModel.expandPlayer(false) }
+                    onDismiss = { viewModel.expandPlayer(false) },
+                    onOpenArtist = { name ->
+                        val q = name.trim()
+                        if (q.isNotEmpty()) {
+                            viewModel.expandPlayer(false)
+                            navController.navigate(Screen.SearchPage.route(q))
+                        }
+                    }
                 )
             }
         }
