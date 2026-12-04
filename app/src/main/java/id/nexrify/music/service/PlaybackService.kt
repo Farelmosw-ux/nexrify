@@ -269,9 +269,12 @@ class PlaybackService : MediaSessionService() {
 
         exo = exoPlayer
         instance = this
+        // Pasang ekualiser tersimpan pada sesi audio awal (perubahan sesi berikutnya ditangani listener di bawah).
+        NexEqualizer.attach(this, exoPlayer.audioSessionId)
         exoPlayer.addListener(object : Player.Listener {
             override fun onAudioSessionIdChanged(audioSessionId: Int) {
                 if (reverbWanted) applyReverb()
+                NexEqualizer.attach(this@PlaybackService, audioSessionId)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -510,6 +513,7 @@ class PlaybackService : MediaSessionService() {
         }
         player = null
         releaseReverb()
+        NexEqualizer.release()
         exo = null
         instance = null
         artworkExecutor.shutdownNow()
