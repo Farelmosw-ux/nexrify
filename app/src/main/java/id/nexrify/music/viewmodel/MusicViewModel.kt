@@ -713,6 +713,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         id.nexrify.music.data.account.AccountSync.getInstance().addReloadHook { reloadFromStorage() }
         PlaybackBridge.onToggleFavorite = { toggleCurrentFavorite() }
         viewModelScope.launch { _isLoadingTrack.collect { PlaybackBridge.isLoading.value = it } }
+        viewModelScope.launch { _currentLyrics.collect { PlaybackBridge.lyrics.value = it } }
         viewModelScope.launch {
             kotlinx.coroutines.flow.combine(_currentTrack, _favorites) { track, favs ->
                 track != null && favs.any { it.id == track.id }
