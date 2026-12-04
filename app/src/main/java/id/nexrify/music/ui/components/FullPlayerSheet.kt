@@ -713,7 +713,9 @@ fun FullPlayerSheet(
             runCatching {
                 val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("link", track.url))
-                NexNotifier.success(S.menuLinkCopied, S.menuCopyLink)
+                // Di dalam event handler (bukan composable): pakai currentStrings(), bukan S.
+                val st = id.nexrify.music.i18n.currentStrings()
+                NexNotifier.success(st.menuLinkCopied, st.menuCopyLink)
             }
         },
         onComments = { showSongComments = true },
