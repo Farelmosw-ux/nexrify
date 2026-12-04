@@ -98,6 +98,10 @@ class MusicCapsuleController(
     private lateinit var heartView: ImageView
     private lateinit var headerRow: LinearLayout
     private lateinit var textColumn: LinearLayout
+    /** Baris lirik di kapsul kecil (tengah) dan di panel penuh (di atas seekbar). */
+    private lateinit var lyricCollapsed: TextView
+    private lateinit var lyricExpanded: TextView
+    private var lyricText: String = ""
 
     private var draggingSeek = false
 
@@ -145,11 +149,12 @@ class MusicCapsuleController(
             }
             updateHeart()
             updateProgress()
+            updateLyrics()
             // Musik dijeda atau mati: biarkan refresh menjadwalkan penyembunyian kapsul.
             if (!player.isPlaying && !player.playWhenReady && !expanded && !PlaybackBridge.isLoading.value) {
                 refresh()
             }
-            handler.postDelayed(this, 500L)
+            handler.postDelayed(this, 250L)
         }
     }
 
@@ -385,6 +390,24 @@ class MusicCapsuleController(
             marginEnd = dp(8)
         })
 
+        // Lirik di tengah kapsul kecil: ukuran teks menyesuaikan lebar supaya satu baris muat.
+        lyricCollapsed = TextView(context).apply {
+            setTextColor(0xE6FFFFFF.toInt())
+            typeface = semibold
+            maxLines = 1
+            isSingleLine = true
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, 9, 13, 1, TypedValue.COMPLEX_UNIT_SP
+            )
+        }
+        headerRow.addView(lyricCollapsed, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = dp(10)
+            marginEnd = dp(8)
+        })
+
         // Spacer fleksibel supaya gelombang selalu di kanan saat kapsul.
         val spacer = View(context)
         headerRow.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
@@ -432,6 +455,18 @@ class MusicCapsuleController(
                 }
             })
         }
+        lyricExpanded = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            typeface = semibold
+            maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        expandedGroup.addView(lyricExpanded, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = dp(8); marginEnd = dp(8); bottomMargin = dp(4)
+        })
         expandedGroup.addView(seekBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28)))
 
         val timeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -609,6 +644,7 @@ class MusicCapsuleController(
         updateHeart()
         updateLock()
         updateProgress()
+        updateLyrics()
         view.requestLayout()
     }
 
@@ -744,6 +780,86 @@ class MusicCapsuleController(
         )
     }
 
+    // ---------------------------------------------------------------- lirik
+
+    /** Baris lirik yang sedang dinyanyikan (hanya lirik tersinkron milik lagu yang sedang diputar). */
+    private fun updateLyrics() {
+        if (!attached) return
+        val data = PlaybackBridge.lyrics.value
+        var text = ""
+        if (data != null && data.isSynced && data.lines.isNotEmpty() && lyricsMatchCurrentTrack(data)) {
+            val idx = data.getCurrentLineIndex(player.currentPosition + LYRIC_LEAD_MS)
+            if (idx >= 0) {
+                val raw = data.lines[idx].text.trim()
+                text = if (raw.isEmpty()) "\u266A" else raw
+            }
+        }
+        if (text == lyricText) return
+        lyricText = text
+        applyLyric(text)
+    }
+
+    private fun lyricsMatchCurrentTrack(data: id.nexrify.music.data.lyrics.LyricsData): Boolean {
+        val id = player.currentMediaItem?.mediaId
+        if (!id.isNullOrEmpty() && id == data.trackId) return true
+        val title = lastTitle?.trim()?.lowercase() ?: return false
+        return title == data.title.trim().lowercase()
+    }
+
+    /** Tampilkan baris lirik dengan animasi: baris lama naik memudar, baris baru naik masuk dari bawah. */
+    private fun applyLyric(text: String) {
+        val active = if (expanded) lyricExpanded else lyricCollapsed
+        val other = if (expanded) lyricCollapsed else lyricExpanded
+        other.animate().cancel()
+        other.visibility = View.GONE
+        other.text = ""
+
+        val lift = dp(7).toFloat()
+        val decel = android.view.animation.DecelerateInterpolator(1.6f)
+        active.animate().cancel()
+        when {
+            text.isEmpty() -> {
+                active.animate().alpha(0f).translationY(-lift).setDuration(140L).withEndAction {
+                    if (lyricText.isEmpty()) {
+                        active.visibility = View.GONE
+                        active.text = ""
+                        updateLyricSpacer()
+                        root?.requestLayout()
+                    }
+                }.start()
+            }
+            active.visibility != View.VISIBLE || active.text.isNullOrEmpty() -> {
+                active.text = text
+                active.visibility = View.VISIBLE
+                active.alpha = 0f
+                active.translationY = lift
+                updateLyricSpacer()
+                root?.requestLayout()
+                active.animate().alpha(1f).translationY(0f).setDuration(280L).setInterpolator(decel).start()
+            }
+            else -> {
+                active.animate().alpha(0f).translationY(-lift).setDuration(110L).withEndAction {
+                    active.text = lyricText.ifEmpty { text }
+                    active.translationY = lift
+                    active.animate().alpha(1f).translationY(0f).setDuration(240L).setInterpolator(decel).start()
+                }.start()
+            }
+        }
+        updateLyricSpacer()
+    }
+
+    /** Saat lirik tampil di kapsul kecil, ruang tengah dipakai lirik; kalau tidak, spacer mendorong gelombang ke kanan. */
+    private fun updateLyricSpacer() {
+        val sp = spacer ?: return
+        val lp = sp.layoutParams as? LinearLayout.LayoutParams ?: return
+        val lyricShown = !expanded && lyricCollapsed.visibility == View.VISIBLE
+        val want = if (lyricShown) 0f else 1f
+        if (lp.weight != want) {
+            lp.weight = want
+            sp.layoutParams = lp
+        }
+    }
+
     private fun updateProgress() {
         if (!attached || !expanded || draggingSeek) return
         val dur = player.duration
@@ -797,6 +913,7 @@ class MusicCapsuleController(
             expandedGroup.visibility = View.GONE
         }
         artView.invalidateOutline()
+        lyricText = "" // paksa lirik dipasang ulang di tampilan yang aktif (kecil / panel penuh)
         try {
             applyLayout(view, lp)
         } catch (_: Exception) {
@@ -889,7 +1006,8 @@ class MusicCapsuleController(
         // (FLAG_BLUR_BEHIND memburamkan seluruh layar, jangan dipakai.) Tanpa host Dialog / tanpa dukungan blur,
         // latar dibuat lebih pekat supaya teks tetap terbaca.
         val blurOk = dialog != null && windowBlurAvailable()
-        background.setColor(if (blurOk) 0x66141414 else 0xE0141414.toInt())
+        // Blur belum tentu tergambar di semua HP, jadi latar dibuat cukup pekat supaya teks tidak tembus dari wallpaper.
+        background.setColor(if (blurOk) 0xE8141414.toInt() else 0xF0141414.toInt())
         background.setStroke(dp(1).coerceAtLeast(1), 0x38FFFFFF)
         updateWindowBlur(blurOk)
     }
@@ -981,6 +1099,8 @@ class MusicCapsuleController(
 
     companion object {
         /** Blur latar kapsul lewat jendela Dialog (hanya area kapsul). Matikan untuk kembali ke latar pekat tanpa blur. */
+        /** Lirik ditampilkan sedikit lebih awal supaya terasa tepat waktu. */
+        private const val LYRIC_LEAD_MS = 150L
         private const val USE_CAPSULE_BLUR = true
         private const val COLLAPSED_HEIGHT_DP = 38
         private const val COLLAPSED_ART_DP = 28
