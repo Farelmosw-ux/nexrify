@@ -154,6 +154,13 @@ class SettingsManager private constructor(private val context: Context) {
 
     fun isCapsuleLocked(): Boolean = _capsuleLocked.value
 
+    /** Tampilkan baris lirik di kapsul musik (default menyala). */
+    fun isCapsuleLyrics(): Boolean = prefs.getBoolean(KEY_CAPSULE_LYRICS, true)
+
+    fun setCapsuleLyrics(on: Boolean) {
+        prefs.edit().putBoolean(KEY_CAPSULE_LYRICS, on).apply()
+    }
+
     fun setCapsuleLocked(locked: Boolean) {
         _capsuleLocked.value = locked
         prefs.edit().putBoolean(KEY_CAPSULE_LOCKED, locked).apply()
@@ -325,6 +332,7 @@ class SettingsManager private constructor(private val context: Context) {
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_CAPSULE = "music_capsule_enabled"
         private const val KEY_CAPSULE_LOCKED = "music_capsule_locked"
+        private const val KEY_CAPSULE_LYRICS = "music_capsule_lyrics"
 
         @Volatile
         private var instance: SettingsManager? = null
