@@ -138,14 +138,13 @@ fun ChatMessageMenu(
 ) {
     val colors = NexrifyAppTheme.colors
     val context = LocalContext.current
-    var expanded by remember { mutableStateOf(false) }
-    val noRipple = remember { MutableInteractionSource() }
 
-    val entries = buildList {
+    // Kelompok aksi (dipisah garis tebal ala iOS): [balas, salin, bagikan] | [tambahan, edit, profil] | [bisukan, laporkan, hapus]
+    val groupA = buildList {
         if (!msg.deleted) {
-            add(MenuEntry(NexIcons.Reply, S.chatReplyAction, onClick = onReply))
-            add(MenuEntry(NexIcons.Copy, S.chatCopyAction, onClick = onCopy))
-            add(MenuEntry(NexIcons.Share, S.chatShareAction) {
+            add(IosMenuAction(NexIcons.Reply, S.chatReplyAction, onClick = onReply))
+            add(IosMenuAction(NexIcons.Copy, S.chatCopyAction, onClick = onCopy))
+            add(IosMenuAction(NexIcons.Share, S.chatShareAction) {
                 runCatching {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, msg.text)
                     context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -153,124 +152,53 @@ fun ChatMessageMenu(
                 onDismiss()
             })
         }
-        extra.forEach { add(MenuEntry(it.icon, it.label, it.danger, it.onClick)) }
-        if (mine && canEdit && !msg.deleted) add(MenuEntry(NexIcons.Edit, S.chatEditAction, onClick = onEdit))
-        add(MenuEntry(NexIcons.Person, S.chatProfileAction, onClick = onProfile))
+    }
+    val groupB = buildList {
+        extra.filter { !it.danger }.forEach { add(IosMenuAction(it.icon, it.label, false, it.onClick)) }
+        if (mine && canEdit && !msg.deleted) add(IosMenuAction(NexIcons.Edit, S.chatEditAction, onClick = onEdit))
+        add(IosMenuAction(NexIcons.Person, S.chatProfileAction, onClick = onProfile))
+    }
+    val groupC = buildList {
+        extra.filter { it.danger }.forEach { add(IosMenuAction(it.icon, it.label, true, it.onClick)) }
         if (mine) {
-            if (!msg.deleted) add(MenuEntry(NexIcons.DeleteOutline, S.chatDeleteAction, danger = true, onClick = onDelete))
+            if (!msg.deleted) add(IosMenuAction(NexIcons.DeleteOutline, S.chatDeleteAction, danger = true, onClick = onDelete))
         } else if (!msg.announce) {
             if (moderation) {
-                add(MenuEntry(if (isMuted) NexIcons.Bell else NexIcons.BellOff, if (isMuted) S.chatUnmuteAction else S.chatMuteAction, onClick = onToggleMute))
-                if (!msg.deleted) add(MenuEntry(NexIcons.Flag, S.chatReportAction, danger = true, onClick = onReport))
+                add(IosMenuAction(if (isMuted) NexIcons.Bell else NexIcons.BellOff, if (isMuted) S.chatUnmuteAction else S.chatMuteAction, onClick = onToggleMute))
+                if (!msg.deleted) add(IosMenuAction(NexIcons.Flag, S.chatReportAction, danger = true, onClick = onReport))
             }
-            if (canDeleteOthers && !msg.deleted) add(MenuEntry(NexIcons.DeleteOutline, S.chatDeleteAction, danger = true, onClick = onDelete))
+            if (canDeleteOthers && !msg.deleted) add(IosMenuAction(NexIcons.DeleteOutline, S.chatDeleteAction, danger = true, onClick = onDelete))
         }
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
-                .clickable(interactionSource = noRipple, indication = null, onClick = onDismiss)
-        ) {
-            Column(
+    IosContextMenu(
+        onDismiss = onDismiss,
+        alignEnd = mine,
+        reactions = if (msg.deleted) emptyList() else CHAT_EMOJIS_QUICK,
+        allReactions = if (msg.deleted) emptyList() else CHAT_EMOJIS,
+        selected = CHAT_EMOJIS.filter { msg.reactions[it].orEmpty().contains(myId) }.toSet(),
+        onReact = onReact,
+        groups = listOf(groupA, groupB, groupC),
+        preview = {
+            val shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp)
+            Box(
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp)
-                    .clickable(interactionSource = noRipple, indication = null) {},
-                horizontalAlignment = if (mine) Alignment.End else Alignment.Start
+                    .widthIn(max = 300.dp)
+                    .clip(shape)
+                    .background(if (mine) colors.textPrimary else colors.card)
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
             ) {
-                // ---- reaksi ----
-                if (!msg.deleted) {
-                    if (!expanded) {
-                        Row(
-                            modifier = Modifier
-                                .nexGlass(RoundedCornerShape(30.dp), GlassLevel.Thin)
-                                .padding(horizontal = 6.dp, vertical = 5.dp),
-                            horizontalArrangement = Arrangement.spacedBy(1.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CHAT_EMOJIS_QUICK.forEach { e -> ReactionCell(e, msg.reactions[e].orEmpty().contains(myId), 40.dp, 23.sp) { onReact(e) } }
-                            Box(
-                                modifier = Modifier
-                                    .padding(start = 2.dp)
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.border)
-                                    .clickable { expanded = true },
-                                contentAlignment = Alignment.Center
-                            ) { Icon(NexIcons.KeyboardArrowDown, S.chatMoreReactions, tint = colors.textPrimary, modifier = Modifier.size(18.dp)) }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .nexGlass(RoundedCornerShape(24.dp), GlassLevel.Thin)
-                                .padding(10.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(S.chatReactTitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = colors.textMuted, modifier = Modifier.weight(1f))
-                                Box(
-                                    modifier = Modifier.size(32.dp).clip(CircleShape).background(colors.border).clickable { expanded = false },
-                                    contentAlignment = Alignment.Center
-                                ) { Icon(NexIcons.KeyboardArrowUp, S.chatLessReactions, tint = colors.textPrimary, modifier = Modifier.size(18.dp)) }
-                            }
-                            Column(Modifier.fillMaxWidth().heightIn(max = 250.dp).verticalScroll(rememberScrollState())) {
-                                CHAT_EMOJIS.chunked(7).forEach { row ->
-                                    Row(Modifier.fillMaxWidth()) {
-                                        row.forEach { e ->
-                                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                                                ReactionCell(e, msg.reactions[e].orEmpty().contains(myId), 44.dp, 25.sp) { onReact(e) }
-                                            }
-                                        }
-                                        repeat(7 - row.size) { Spacer(Modifier.weight(1f)) }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                // ---- cuplikan pesan ----
-                if (!expanded) {
-                    val shape = if (mine) RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp) else RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp)
-                    Box(
-                        modifier = Modifier
-                            .widthIn(max = 300.dp)
-                            .clip(shape)
-                            .background(if (mine) colors.textPrimary else colors.card)
-                            .padding(horizontal = 14.dp, vertical = 9.dp)
-                    ) {
-                        Text(
-                            if (msg.deleted) S.chatDeletedMsg else msg.text,
-                            color = if (mine) colors.background else colors.textPrimary,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-
-                    // ---- menu ----
-                    Column(
-                        modifier = Modifier
-                            .widthIn(min = 230.dp, max = 270.dp)
-                            .nexGlass(RoundedCornerShape(22.dp), GlassLevel.Thin)
-                            .padding(vertical = 4.dp)
-                    ) {
-                        entries.forEachIndexed { i, e ->
-                            if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(colors.border.copy(alpha = 0.6f)))
-                            ActionRow(e.icon, e.label, e.danger, e.onClick)
-                        }
-                    }
-                }
+                Text(
+                    if (msg.deleted) S.chatDeletedMsg else msg.text,
+                    color = if (mine) colors.background else colors.textPrimary,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
-    }
+    )
 }
 
 @Composable
