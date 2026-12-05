@@ -76,6 +76,13 @@ Sebagian besar aplikasi pemutar musik modern dipenuhi iklan, rekomendasi algorit
 - Gambar cover resmi YouTube Music (`googleusercontent.com`) otomatis ditarik langsung ke master asset studio beresolusi **1080x1080 px**.
 - Video cover YouTube (`ytimg.com`) menggunakan fallback cerdas ke **1280x720 Ultra-HD** (`maxresdefault`), melenyapkan tampilan buram atau pecah-pecah.
 
+### 🔎 Pencarian Lirik (Lyrics Search)
+- **Cari dari lirik yang kamu ingat:** ketik potongan lirik, judul, artis, atau kombinasinya di halaman Cari. Tab: Semua, Lagu, Artis, Lirik (plus Video).
+- **Pencocokan nyata, bukan tebakan:** kandidat dari pencarian YouTube Music diperiksa lewat lirik asli (LRCLIB lalu YouTube Music, dengan cache) dan dicocokkan: persis, sebagian, kemiripan frasa, relevansi kata, tanpa peduli huruf besar/tanda baca, toleran salah ketik.
+- **Jujur:** potongan lirik dan persentase hanya muncul kalau lirik lagunya benar-benar terbaca dan cocok. Tidak ada hasil, judul, atau lirik karangan.
+- **Hemat beban:** cache memori + disk, jatah pemeriksaan per pencarian, paralel terbatas, dan pembatas laju 45 permintaan/menit.
+- Logika ada di `data/search/LyricsMatcher.kt` dan `LyricsSearchEngine.kt` (diuji di `src/test`).
+
 ### 📻 7. Automix Radio & Antrean Tanpa Henti
 - Memutar lagu dari pencarian langsung memicu radio automix YouTube Music (`RDAMVM<videoId>`) berisi 50 trek yang seirama.
 - Antrean terisi ulang otomatis saat mendekati akhir daftar lagu.
