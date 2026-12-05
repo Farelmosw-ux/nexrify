@@ -274,7 +274,7 @@ fun SearchPageScreen(
                         onQueue = { t ->
                             val wasIdle = currentTrack == null
                             viewModel.addToQueue(t)
-                            if (!wasIdle) NexNotifier.success(S.lyricAddedToQueue)
+                            if (!wasIdle) NexNotifier.success(id.nexrify.music.i18n.currentStrings().lyricAddedToQueue)
                         },
                         onRetry = { viewModel.retryLyricSearch() },
                         onLoadMore = { viewModel.loadMoreLyricResults() }
