@@ -11,6 +11,7 @@ import id.nexrify.music.data.account.AccountSync
 import id.nexrify.music.data.account.AccountManager
 
 import id.nexrify.music.ui.screens.MailboxScreen
+import id.nexrify.music.ui.screens.StickerStudioScreen
 import id.nexrify.music.ui.screens.NotificationScreen
 import id.nexrify.music.data.chat.ChatNav
 
@@ -765,7 +766,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                         FeedbackScreen(onBack = { navController.popBackStack() })
                     }
                     composable("stickers") {
-                        id.nexrify.music.ui.screens.StickerStudioScreen(onBack = { navController.popBackStack() })
+                        StickerStudioScreen(onBack = { navController.popBackStack() })
                     }
                     composable(Screen.Search.route) {
                         SearchScreen(onOpenSearchPage = { q ->
