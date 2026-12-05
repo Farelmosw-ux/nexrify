@@ -167,6 +167,14 @@ fun CallOverlay() {
     } }
 
     val p = peer
+    // Panggilan sudah berakhir tetapi jendela mini (PiP) belum tertutup: tutupi dengan latar polos, jangan tampilkan obrolan.
+    if ((phase == CallPhase.IDLE || p == null) && inPip) {
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        ) { Box(Modifier.fillMaxSize().background(Color(0xFF0F161B))) }
+        return
+    }
     if (phase == CallPhase.IDLE || p == null) return
 
     // Minta izin PiP sekali, begitu telepon tersambung dan izinnya belum aktif.
