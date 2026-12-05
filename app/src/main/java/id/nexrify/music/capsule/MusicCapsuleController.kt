@@ -102,6 +102,8 @@ class MusicCapsuleController(
     private lateinit var lyricCollapsed: TextView
     private lateinit var lyricExpanded: TextView
     private var lyricText: String = ""
+    private lateinit var lyricToggle: ImageView
+    private var lyricScroller: android.animation.ValueAnimator? = null
 
     private var draggingSeek = false
 
@@ -306,6 +308,8 @@ class MusicCapsuleController(
 
     /** Buang semua tampilan kapsul yang pernah dipasang, bukan hanya yang terakhir. */
     private fun removeAllViews() {
+        lyricScroller?.cancel()
+        lyricScroller = null
         dialog?.let { d -> try { d.dismiss() } catch (_: Exception) {} }
         dialog = null
         val toRemove = liveViews.toList()
@@ -394,14 +398,12 @@ class MusicCapsuleController(
         lyricCollapsed = TextView(context).apply {
             setTextColor(0xE6FFFFFF.toInt())
             typeface = semibold
-            maxLines = 1
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             isSingleLine = true
-            ellipsize = android.text.TextUtils.TruncateAt.END
+            ellipsize = null
+            setHorizontallyScrolling(true)
             gravity = Gravity.CENTER
             visibility = View.GONE
-            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                this, 9, 13, 1, TypedValue.COMPLEX_UNIT_SP
-            )
         }
         headerRow.addView(lyricCollapsed, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
             marginStart = dp(10)
@@ -512,8 +514,18 @@ class MusicCapsuleController(
         controls.addView(prev, LinearLayout.LayoutParams(dp(56), dp(48)))
         controls.addView(playPauseView, LinearLayout.LayoutParams(dp(64), dp(48)))
         controls.addView(next, LinearLayout.LayoutParams(dp(56), dp(48)))
-        // Penyeimbang di kanan supaya tombol putar tetap di tengah.
-        controls.addView(View(context), LinearLayout.LayoutParams(dp(44), dp(48)))
+        // Tombol lirik juga berfungsi sebagai penyeimbang kanan supaya tombol putar tetap di tengah.
+        lyricToggle = controlButton(R.drawable.ic_capsule_lyrics) {
+            val settings = SettingsManager.getInstance()
+            val on = !settings.isCapsuleLyrics()
+            settings.setCapsuleLyrics(on)
+            updateLyricToggle()
+            updateLyrics()
+            val strings = currentStrings()
+            Toast.makeText(context, if (on) strings.capsuleLyricsOn else strings.capsuleLyricsOff, Toast.LENGTH_SHORT).show()
+            scheduleAutoCollapse()
+        }
+        controls.addView(lyricToggle, LinearLayout.LayoutParams(dp(44), dp(48)))
         controls.addView(hideButton, LinearLayout.LayoutParams(dp(44), dp(48)))
         expandedGroup.addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
         content.addView(expandedGroup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -523,6 +535,11 @@ class MusicCapsuleController(
             override fun onDown(e: MotionEvent): Boolean = true
 
             override fun onSingleTapUp(e: MotionEvent): Boolean {
+                // Panel terbuka: satu ketukan di area kosong langsung menutupnya (tidak membuka aplikasi / tidak terhalang kunci).
+                if (expanded) {
+                    setExpanded(false)
+                    return true
+                }
                 if (SettingsManager.getInstance().isCapsuleLocked()) {
                     // Terkunci: ketukan tidak membuka aplikasi (misalnya tidak sengaja kepencet saat main game).
                     Toast.makeText(context, currentStrings().capsuleLockedTap, Toast.LENGTH_SHORT).show()
@@ -643,6 +660,7 @@ class MusicCapsuleController(
         bindArtwork(md, itemMd)
         updateHeart()
         updateLock()
+        updateLyricToggle()
         updateProgress()
         updateLyrics()
         view.requestLayout()
@@ -787,7 +805,7 @@ class MusicCapsuleController(
         if (!attached) return
         val data = PlaybackBridge.lyrics.value
         var text = ""
-        if (data != null && data.isSynced && data.lines.isNotEmpty() && lyricsMatchCurrentTrack(data)) {
+        if (SettingsManager.getInstance().isCapsuleLyrics() && data != null && data.isSynced && data.lines.isNotEmpty() && lyricsMatchCurrentTrack(data)) {
             val idx = data.getCurrentLineIndex(player.currentPosition + LYRIC_LEAD_MS)
             if (idx >= 0) {
                 val raw = data.lines[idx].text.trim()
@@ -810,6 +828,9 @@ class MusicCapsuleController(
     private fun applyLyric(text: String) {
         val active = if (expanded) lyricExpanded else lyricCollapsed
         val other = if (expanded) lyricCollapsed else lyricExpanded
+        lyricScroller?.cancel()
+        lyricScroller = null
+        lyricCollapsed.scrollTo(0, 0)
         other.animate().cancel()
         other.visibility = View.GONE
         other.text = ""
@@ -836,16 +857,54 @@ class MusicCapsuleController(
                 updateLyricSpacer()
                 root?.requestLayout()
                 active.animate().alpha(1f).translationY(0f).setDuration(280L).setInterpolator(decel).start()
+                startLyricScroll(active)
             }
             else -> {
                 active.animate().alpha(0f).translationY(-lift).setDuration(110L).withEndAction {
                     active.text = lyricText.ifEmpty { text }
                     active.translationY = lift
                     active.animate().alpha(1f).translationY(0f).setDuration(240L).setInterpolator(decel).start()
+                    startLyricScroll(active)
                 }.start()
             }
         }
         updateLyricSpacer()
+    }
+
+    private fun updateLyricToggle() {
+        if (!attached) return
+        lyricToggle.alpha = if (SettingsManager.getInstance().isCapsuleLyrics()) 1f else 0.38f
+    }
+
+    /**
+     * Lirik terlalu panjang untuk kapsul kecil: teks bergulir dari kanan ke kiri (kecepatan tetap) sampai ujung kalimat,
+     * jadi seluruh baris terbaca. Lirik yang muat tetap diam di tengah. Panel penuh memakai 2 baris, tidak bergulir.
+     */
+    private fun startLyricScroll(v: TextView) {
+        if (v !== lyricCollapsed) return
+        lyricScroller?.cancel()
+        lyricScroller = null
+        v.scrollTo(0, 0)
+        v.postDelayed({
+            if (!attached || expanded || v.text.isNullOrEmpty()) return@postDelayed
+            val avail = v.width - v.paddingLeft - v.paddingRight
+            val textWidth = v.paint.measureText(v.text.toString())
+            val overflow = (textWidth - avail).toInt()
+            if (avail <= 0 || overflow <= dp(4)) {
+                v.gravity = Gravity.CENTER
+                return@postDelayed
+            }
+            v.gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            v.scrollTo(0, 0)
+            val scrollMs = (overflow * 1000L / dp(46)).coerceIn(900L, 9000L)
+            lyricScroller = android.animation.ValueAnimator.ofInt(0, overflow + dp(6)).apply {
+                startDelay = 450L
+                duration = scrollMs
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { v.scrollTo(it.animatedValue as Int, 0) }
+                start()
+            }
+        }, 90L)
     }
 
     /** Saat lirik tampil di kapsul kecil, ruang tengah dipakai lirik; kalau tidak, spacer mendorong gelombang ke kanan. */
