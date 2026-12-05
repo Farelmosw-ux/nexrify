@@ -65,6 +65,7 @@ fun ProfileScreen(
     onOpenDm: () -> Unit,
     onOpenDonate: () -> Unit,
     onOpenFeedback: () -> Unit,
+    onOpenStickers: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = NexrifyAppTheme.colors
@@ -127,6 +128,7 @@ fun ProfileScreen(
             Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(20.dp), GlassLevel.Thin)
         ) {
             LinkRow(NexIcons.Crown, S.donateTitle, S.donateEntrySub, 0, onOpenDonate)
+            LinkRow(NexIcons.ImageFrame, "Sticker Studio", if (S.english) "Create, save and share stickers" else "Buat, simpan, dan bagikan sticker", 0, onOpenStickers)
             LinkRow(NexIcons.Lightbulb, S.feedbackEntry, S.feedbackEntrySub, 0, onOpenFeedback)
         }
 
