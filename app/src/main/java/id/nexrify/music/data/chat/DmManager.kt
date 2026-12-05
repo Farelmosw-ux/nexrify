@@ -113,6 +113,9 @@ class DmManager private constructor(private val context: Context) {
     val blocked: StateFlow<Boolean> = _blocked.asStateFlow()
     private val _stars = MutableStateFlow<Set<Long>>(emptySet())
     val stars: StateFlow<Set<Long>> = _stars.asStateFlow()
+    /** Pesan yang disematkan di percakapan yang sedang dibuka (disimpan di perangkat ini). */
+    private val _pins = MutableStateFlow<Set<Long>>(emptySet())
+    val pins: StateFlow<Set<Long>> = _pins.asStateFlow()
     private val _disappear = MutableStateFlow(0L)
     val disappear: StateFlow<Long> = _disappear.asStateFlow()
     private val _translated = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -160,6 +163,7 @@ class DmManager private constructor(private val context: Context) {
         _offline.value = false
         _peer.value = peer
         openUid = peer.uid
+        _pins.value = localPrefs.getStringSet("pins_${peer.uid}", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
         threadJob = scope.launch { threadLoop(peer.uid) }
     }
 
@@ -773,6 +777,14 @@ class DmManager private constructor(private val context: Context) {
     fun setTheme(uid: String, index: Int) {
         localPrefs.edit().putInt("theme_$uid", index).apply()
         _localVersion.update { it + 1 }
+    }
+
+    /** Sematkan / lepas sematan pesan (teks, foto, suara, lagu, atau log panggilan). */
+    fun togglePin(seq: Long) {
+        val uid = openUid ?: return
+        val next = if (seq in _pins.value) _pins.value - seq else _pins.value + seq
+        _pins.value = next
+        localPrefs.edit().putStringSet("pins_$uid", next.map { it.toString() }.toSet()).apply()
     }
 
     suspend fun star(seq: Long, on: Boolean): Boolean {
