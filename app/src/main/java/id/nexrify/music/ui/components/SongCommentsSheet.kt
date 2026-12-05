@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -129,6 +130,8 @@ fun SongCommentsSheet(track: Track, onDismiss: () -> Unit) {
     var showActivity by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     val expandedThreads = remember { mutableStateMapOf<String, Boolean>() }
+    // (komentar, tampilkan aksi?) untuk menu konteks gaya iOS; false = hanya bar reaksi
+    var menuFor by remember { mutableStateOf<Pair<SongComment, Boolean>?>(null) }
     val listState = rememberLazyListState()
     val focus = remember { FocusRequester() }
     val profiles by rememberChatProfiles(comments.map { it.username })
@@ -298,12 +301,10 @@ fun SongCommentsSheet(track: Track, onDismiss: () -> Unit) {
                                 val open = expandedThreads[root.id] == true
                                 CommentItem(
                                     c = root, isReply = false, profile = profiles[root.username.lowercase()], str = str,
-                                    isMine = root.uid == myId,
                                     onReply = { reply = root; editing = null },
                                     onReact = { react(root, it) },
-                                    onCopy = { copyText(context, root.text); error = "" },
-                                    onEdit = { editing = root; reply = null; text = root.text },
-                                    onDelete = { scope.launch { runCatching { SongCommentsApi.delete(track.id, root.id); refresh() }.onFailure { error = it.message ?: str.commentDeleteFail } } }
+                                    onLongPress = { menuFor = root to true },
+                                    onPicker = { menuFor = root to false }
                                 )
                                 if (replies.isNotEmpty()) {
                                     Text(
@@ -322,16 +323,14 @@ fun SongCommentsSheet(track: Track, onDismiss: () -> Unit) {
                                     Box(Modifier.padding(start = 40.dp)) {
                                         CommentItem(
                                             c = r, isReply = true, profile = profiles[r.username.lowercase()], str = str,
-                                            isMine = r.uid == myId,
                                             onReply = {
                                                 reply = r; editing = null
                                                 val tag = "@${r.username} "
                                                 if (!text.startsWith(tag)) text = tag + text
                                             },
                                             onReact = { react(r, it) },
-                                            onCopy = { copyText(context, r.text); error = "" },
-                                            onEdit = { editing = r; reply = null; text = r.text },
-                                            onDelete = { scope.launch { runCatching { SongCommentsApi.delete(track.id, r.id); refresh() }.onFailure { error = it.message ?: str.commentDeleteFail } } }
+                                            onLongPress = { menuFor = r to true },
+                                            onPicker = { menuFor = r to false }
                                         )
                                     }
                                 }
@@ -432,7 +431,51 @@ fun SongCommentsSheet(track: Track, onDismiss: () -> Unit) {
             }
         }
     }
+
+    menuFor?.let { (c, withActions) ->
+        val mineComment = c.uid == myId
+        val canEditNow = mineComment && System.currentTimeMillis() - c.ts <= EDIT_WINDOW_MS
+        val groupA = listOf(
+            IosMenuAction(NexIcons.Reply, str.replyAction) {
+                reply = c; editing = null
+                if (c.parentId.isNotBlank()) { val tag = "@${c.username} "; if (!text.startsWith(tag)) text = tag + text }
+            },
+            IosMenuAction(NexIcons.Copy, str.commentCopy) { copyText(context, c.text); error = "" }
+        )
+        val groupB = if (canEditNow) listOf(IosMenuAction(NexIcons.Edit, str.commentEdit) { editing = c; reply = null; text = c.text }) else emptyList()
+        val groupC = if (mineComment) listOf(
+            IosMenuAction(NexIcons.Trash, str.deleteComment, danger = true) {
+                scope.launch { runCatching { SongCommentsApi.delete(track.id, c.id); refresh() }.onFailure { error = it.message ?: str.commentDeleteFail } }
+            }
+        ) else emptyList()
+        // Versi terbaru komentar (reaksi berubah saat menu terbuka).
+        val live = comments.firstOrNull { it.id == c.id } ?: c
+        IosContextMenu(
+            onDismiss = { menuFor = null },
+            alignEnd = false,
+            reactions = SONG_COMMENT_REACTIONS,
+            selected = if (live.mine.isNotEmpty()) setOf(live.mine) else emptySet(),
+            onReact = { react(live, it) },
+            groups = if (withActions) listOf(groupA, groupB, groupC) else emptyList(),
+            preview = {
+                Text(
+                    text = c.text,
+                    color = colors.textPrimary,
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 300.dp)
+                        .clip(RoundedCornerShape(6.dp, 20.dp, 20.dp, 20.dp))
+                        .background(colors.card)
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                )
+            }
+        )
+    }
 }
+
 
 private val MaterialColorError = Color(0xFFFF6B6B)
 
@@ -511,18 +554,13 @@ private fun CommentItem(
     isReply: Boolean,
     profile: ChatProfile?,
     str: Strings,
-    isMine: Boolean,
     onReply: () -> Unit,
     onReact: (String) -> Unit,
-    onCopy: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onLongPress: () -> Unit,
+    onPicker: () -> Unit
 ) {
     val colors = NexrifyAppTheme.colors
-    var menuOpen by remember { mutableStateOf(false) }
-    var pickerOpen by remember { mutableStateOf(false) }
     val shownName = c.display.ifBlank { c.username }
-    val canEdit = isMine && System.currentTimeMillis() - c.ts <= EDIT_WINDOW_MS
 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         ChatAvatar(c.uid, profile?.av.orEmpty(), shownName, if (isReply) 30.dp else 38.dp)
@@ -534,45 +572,21 @@ private fun CommentItem(
             }
             if (profile != null) PersonTags(profile, Modifier.padding(top = 2.dp, bottom = 2.dp))
 
-            // Gelembung teks: ketuk dua kali = hati, tahan lama = menu aksi.
-            Box {
-                Text(
-                    text = c.text,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
-                    color = colors.textPrimary,
-                    modifier = Modifier
-                        .padding(top = 4.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .combinedClickable(
-                            onClick = { },
-                            onDoubleClick = { if (c.mine != HEART) onReact(HEART) },
-                            onLongClick = { menuOpen = true }
-                        )
-                )
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(str.replyAction) },
-                        leadingIcon = { Icon(NexIcons.Reply, null, Modifier.size(18.dp)) },
-                        onClick = { menuOpen = false; onReply() }
+            // Teks: ketuk dua kali = hati, tahan lama = menu konteks gaya iOS.
+            Text(
+                text = c.text,
+                fontSize = 14.sp,
+                lineHeight = 20.sp,
+                color = colors.textPrimary,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .combinedClickable(
+                        onClick = { },
+                        onDoubleClick = { if (c.mine != HEART) onReact(HEART) },
+                        onLongClick = onLongPress
                     )
-                    DropdownMenuItem(
-                        text = { Text(str.commentCopy) },
-                        leadingIcon = { Icon(NexIcons.Copy, null, Modifier.size(18.dp)) },
-                        onClick = { menuOpen = false; onCopy() }
-                    )
-                    if (canEdit) DropdownMenuItem(
-                        text = { Text(str.commentEdit) },
-                        leadingIcon = { Icon(NexIcons.Edit, null, Modifier.size(18.dp)) },
-                        onClick = { menuOpen = false; onEdit() }
-                    )
-                    if (isMine) DropdownMenuItem(
-                        text = { Text(str.deleteComment, color = MaterialColorError) },
-                        leadingIcon = { Icon(NexIcons.Trash, null, Modifier.size(18.dp), tint = MaterialColorError) },
-                        onClick = { menuOpen = false; onDelete() }
-                    )
-                }
-            }
+            )
 
             Row(
                 modifier = Modifier.padding(top = 4.dp),
@@ -598,31 +612,15 @@ private fun CommentItem(
                 c.reactions.forEach { (emoji, count) ->
                     ReactionChip(emoji, count, selected = c.mine == emoji) { onReact(emoji) }
                 }
-                Box {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(colors.textPrimary.copy(alpha = 0.07f))
-                            .clickable { pickerOpen = true }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(if (c.reactions.isEmpty()) "\uD83D\uDE42 +" else "+", fontSize = 12.sp, color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
-                    }
-                    DropdownMenu(expanded = pickerOpen, onDismissRequest = { pickerOpen = false }) {
-                        Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            SONG_COMMENT_REACTIONS.forEach { e ->
-                                Box(
-                                    Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(if (c.mine == e) colors.textPrimary.copy(alpha = 0.14f) else Color.Transparent)
-                                        .clickable { pickerOpen = false; onReact(e) },
-                                    contentAlignment = Alignment.Center
-                                ) { Text(e, fontSize = 22.sp) }
-                            }
-                        }
-                    }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.textPrimary.copy(alpha = 0.07f))
+                        .clickable(onClick = onPicker)
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (c.reactions.isEmpty()) "\uD83D\uDE42 +" else "+", fontSize = 12.sp, color = colors.textSecondary, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
