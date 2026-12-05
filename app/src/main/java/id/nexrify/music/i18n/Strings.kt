@@ -608,6 +608,54 @@ class Strings(val english: Boolean) {
     val filterAll get() = t("Semua", "All")
     val filterSongs get() = t("Lagu", "Songs")
     val filterVideos get() = t("Video", "Videos")
+
+    // Lyrics Search Engine
+    val filterArtists get() = t("Artis", "Artists")
+    val filterLyrics get() = t("Lirik", "Lyrics")
+    val lyricSearchHint get() = t("Ketik potongan lirik yang kamu ingat", "Type a lyric you remember")
+    val lyricSearching get() = t("Mencari dan memeriksa lirik…", "Searching and checking lyrics…")
+    val lyricMatchExact get() = t("Lirik cocok persis", "Exact lyric match")
+    val lyricMatchPartial get() = t("Sebagian lirik cocok", "Partial lyric match")
+    val lyricMatchTitle get() = t("Cocok di judul", "Title match")
+    val lyricMatchArtist get() = t("Cocok di artis", "Artist match")
+    val lyricMatchCombined get() = t("Judul/artis + lirik", "Title/artist + lyrics")
+    val lyricUnverified get() = t("Liriknya belum bisa diperiksa", "Lyrics not checked yet")
+    val lyricFromLibrary get() = t("Dari koleksimu", "From your library")
+    val lyricPlay get() = t("Putar", "Play")
+    val lyricQueue get() = t("Antrean", "Queue")
+    val lyricAddedToQueue get() = t("Ditambahkan ke antrean", "Added to queue")
+    val lyricSectionTitle get() = t("Cocok di lirik", "Lyric matches")
+    val lyricMoreSongs get() = t("Lagu lainnya", "More songs")
+    val lyricLoadMore get() = t("Periksa lirik lagu lain", "Check lyrics of more songs")
+    val lyricCheckingMore get() = t("Memeriksa lirik…", "Checking lyrics…")
+    val lyricThrottled get() = t(
+        "Pemeriksaan dibatasi agar server tidak terbebani. Coba lagi sebentar lagi untuk memeriksa sisanya.",
+        "Checks are rate limited to protect the servers. Try again shortly to check the rest."
+    )
+    fun lyricUncheckedCount(n: Int) = t("$n lagu belum diperiksa liriknya", "$n songs not checked for lyrics yet")
+    val lyricOfflineLocal get() = t("Offline: hanya lirik yang tersimpan di perangkat yang diperiksa", "Offline: only lyrics saved on this device were checked")
+    fun lyricNoSongsTitle() = t("Lagunya tidak ditemukan", "No songs found")
+    fun lyricNoSongsBody(q: String) = t("Tidak ada lagu yang ditemukan untuk \"$q\". Coba kata lain atau periksa ejaannya.", "No songs were found for \"$q\". Try other words or check the spelling.")
+    val lyricNoMatchTitle get() = t("Lirik tidak cocok", "No lyric matched")
+    fun lyricNoMatchBody(q: String, n: Int) = t(
+        "$n lagu diperiksa, tapi tidak ada liriknya yang cocok dengan \"$q\". Coba tulis bagian lirik yang lebih panjang atau lebih persis.",
+        "$n songs were checked, but none had lyrics matching \"$q\". Try a longer or more exact part of the lyric."
+    )
+    val lyricOfflineTitle get() = t("Tidak ada koneksi internet", "No internet connection")
+    fun lyricOfflineBody(q: String) = t(
+        "Pencarian lirik butuh internet. Tidak ada lirik tersimpan di perangkat yang cocok dengan \"$q\".",
+        "Lyric search needs internet. None of the lyrics saved on this device match \"$q\"."
+    )
+    val lyricSourceDownTitle get() = t("Sumber lirik tidak tersedia", "Lyrics source unavailable")
+    val lyricSourceDownBody get() = t(
+        "Lagu ditemukan, tapi layanan lirik sedang tidak bisa dihubungi, jadi lirik belum bisa dicocokkan. Coba lagi nanti.",
+        "Songs were found, but the lyrics service can't be reached right now, so lyrics couldn't be matched. Try again later."
+    )
+    val lyricErrorTitle get() = t("Pencarian lirik gagal", "Lyric search failed")
+    val lyricErrorBody get() = t("Terjadi kesalahan saat mencari. Coba lagi.", "Something went wrong while searching. Please try again.")
+    val artistsFromResults get() = t("Artis dari hasil pencarian", "Artists from the results")
+    val artistsMatching get() = t("Artis yang cocok", "Matching artists")
+    fun artistSongCount(n: Int) = t("$n lagu di hasil", "$n songs in results")
     val watchLaterAction get() = t("Putar Nanti", "Play later")
     val removeWatchLaterAction get() = t("Hapus dari Putar Nanti", "Remove from Play later")
     val watchLaterTab get() = t("Nanti", "Later")
