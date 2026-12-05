@@ -481,24 +481,30 @@ private fun RoundCallButton(
 private fun PipCallView(uid: String, av: String, name: String) {
     val me by AccountManager.getInstance().user.collectAsState()
     val meBitmap = remember(me?.avatar) { decodeAvatar(me?.avatar) }
+    val colors = NexrifyAppTheme.colors
+    // Gaya WhatsApp: foto lawan bicara memenuhi seluruh jendela (tanpa kotak di dalam kotak), foto sendiri kecil di pojok kanan bawah.
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxSize().background(Color(0xFF0F161B)),
         contentAlignment = Alignment.Center
     ) {
-        // Foto profil 1:1 di atas latar 1:1 (bukan lingkaran polos tanpa latar).
-        val tile = maxWidth * 0.80f
-        val photo = tile * 0.82f
-        Box(
-            Modifier.size(tile).clip(RoundedCornerShape(tile * 0.12f)).background(Color(0xFF1B242B)),
-            contentAlignment = Alignment.Center
-        ) {
-            SquareAvatar(uid, av, name, photo, photo * 0.14f)
+        Text(
+            text = name.trim().take(1).uppercase().ifEmpty { "?" },
+            color = colors.textPrimary,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            fontSize = (maxWidth.value * 0.34f).sp
+        )
+        if (av.isNotEmpty() && uid.isNotEmpty() && uid != "sys") {
+            coil.compose.AsyncImage(
+                model = id.nexrify.music.data.chat.ChatApi.avatarUrl(uid, av),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
-        // Foto profil sendiri: kotak kecil 1:1 di pojok kanan bawah.
-        val small = maxWidth * 0.26f
+        val small = maxWidth * 0.24f
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(8.dp).size(small)
-                .clip(RoundedCornerShape(small * 0.16f)).background(Color(0xFF26292D)),
+            Modifier.align(Alignment.BottomEnd).padding(7.dp).size(small)
+                .clip(RoundedCornerShape(small * 0.2f)).background(Color(0xFF26292D)),
             contentAlignment = Alignment.Center
         ) {
             if (meBitmap != null) {
@@ -506,7 +512,7 @@ private fun PipCallView(uid: String, av: String, name: String) {
                     bitmap = meBitmap,
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().padding(small * 0.08f).clip(RoundedCornerShape(small * 0.10f))
+                    modifier = Modifier.fillMaxSize()
                 )
             } else {
                 id.nexrify.music.ui.components.NexAvatar(me, small * 0.7f, showRole = false)
