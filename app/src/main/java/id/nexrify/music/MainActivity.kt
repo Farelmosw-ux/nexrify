@@ -133,6 +133,9 @@ import id.nexrify.music.ui.screens.DonateScreen
 import id.nexrify.music.ui.screens.FeedbackScreen
 import id.nexrify.music.viewmodel.MusicViewModel
 
+/** Aksi broadcast untuk tombol akhiri panggilan di jendela mini (PiP). */
+private const val ACTION_PIP_HANGUP = "id.nexrify.music.action.PIP_HANGUP"
+
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MusicViewModel by lazy {
@@ -149,8 +152,34 @@ class MainActivity : ComponentActivity() {
             ph == id.nexrify.music.data.call.CallPhase.CONNECTING
     }
 
+    /** Tombol "akhiri panggilan" di jendela mini; menggantikan kontrol musik (sebelumnya / putar / berikutnya) yang muncul otomatis. */
+    private val pipActionReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            if (intent?.action == ACTION_PIP_HANGUP) {
+                runCatching { id.nexrify.music.data.call.CallManager.getInstance().hangup() }
+            }
+        }
+    }
+
     private fun pipParams(): android.app.PictureInPictureParams {
-        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(9, 19))
+        // Rasio 9:20 = rasio jendela mini pada foto kecil dan besar (ukuran min/maks ditentukan sistem Android).
+        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(9, 20))
+        // Tanpa aksi sendiri, sistem menampilkan kontrol sesi musik (prev / play / next) di jendela telepon.
+        // Dengan satu aksi sendiri, kontrol musik tidak muncul.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val pi = android.app.PendingIntent.getBroadcast(
+                    this, 7,
+                    android.content.Intent(ACTION_PIP_HANGUP).setPackage(packageName),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+                val label = id.nexrify.music.i18n.currentStrings().callHangup
+                val action = android.app.RemoteAction(
+                    android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_pip_hangup), label, label, pi
+                )
+                b.setActions(listOf(action))
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             b.setAutoEnterEnabled(callWantsPip())
             b.setSeamlessResizeEnabled(true)
@@ -169,6 +198,11 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         id.nexrify.music.data.call.CallPip.inPip.value = isInPictureInPictureMode
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(pipActionReceiver) }
+        super.onDestroy()
     }
 
     override fun onStart() {
@@ -243,6 +277,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching {
+            androidx.core.content.ContextCompat.registerReceiver(
+                this, pipActionReceiver, android.content.IntentFilter(ACTION_PIP_HANGUP),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
         handleChatIntent(intent)
         if (savedInstanceState == null) handleLinkIntent(intent)
 
