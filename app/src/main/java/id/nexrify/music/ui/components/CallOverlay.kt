@@ -482,29 +482,36 @@ private fun PipCallView(uid: String, av: String, name: String) {
     val me by AccountManager.getInstance().user.collectAsState()
     val meBitmap = remember(me?.avatar) { decodeAvatar(me?.avatar) }
     val colors = NexrifyAppTheme.colors
-    // Gaya WhatsApp: foto lawan bicara memenuhi seluruh jendela (tanpa kotak di dalam kotak), foto sendiri kecil di pojok kanan bawah.
+    // Gaya WhatsApp: latar gelap, foto lawan bicara bulat besar di tengah, foto sendiri kecil di pojok kanan bawah.
     androidx.compose.foundation.layout.BoxWithConstraints(
-        Modifier.fillMaxSize().background(Color(0xFF0F161B)),
+        Modifier.fillMaxSize().background(Color(0xFF11181C)),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = name.trim().take(1).uppercase().ifEmpty { "?" },
-            color = colors.textPrimary,
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-            fontSize = (maxWidth.value * 0.34f).sp
-        )
-        if (av.isNotEmpty() && uid.isNotEmpty() && uid != "sys") {
-            coil.compose.AsyncImage(
-                model = id.nexrify.music.data.chat.ChatApi.avatarUrl(uid, av),
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        val small = maxWidth * 0.24f
+        val big = minOf(maxWidth, maxHeight) * 0.72f
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(7.dp).size(small)
-                .clip(RoundedCornerShape(small * 0.2f)).background(Color(0xFF26292D)),
+            Modifier.size(big).clip(CircleShape).background(Color(0xFF26292D)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = name.trim().take(1).uppercase().ifEmpty { "?" },
+                color = colors.textPrimary,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontSize = (big.value * 0.42f).sp
+            )
+            if (av.isNotEmpty() && uid.isNotEmpty() && uid != "sys") {
+                coil.compose.AsyncImage(
+                    model = id.nexrify.music.data.chat.ChatApi.avatarUrl(uid, av),
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+        val smallW = maxWidth * 0.30f
+        val smallH = smallW * 1.35f
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(8.dp).size(smallW, smallH)
+                .clip(RoundedCornerShape(8.dp)).background(Color(0xFF2B3136)),
             contentAlignment = Alignment.Center
         ) {
             if (meBitmap != null) {
@@ -515,7 +522,7 @@ private fun PipCallView(uid: String, av: String, name: String) {
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                id.nexrify.music.ui.components.NexAvatar(me, small * 0.7f, showRole = false)
+                id.nexrify.music.ui.components.NexAvatar(me, smallW * 0.7f, showRole = false)
             }
         }
     }
