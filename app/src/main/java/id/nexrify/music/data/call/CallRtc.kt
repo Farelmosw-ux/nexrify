@@ -29,45 +29,6 @@ private open class SdpAdapter : SdpObserver {
 }
 
 /**
- * Peredam bising realtime di jalur mikrofon (sebelum dikirim ke WebRTC). Menekan suara latar dan sisa gema yang
- * lebih pelan dari suara bicara: lantai bising dipantau terus-menerus, lalu bagian yang tidak jauh di atas
- * lantai diturunkan volumenya dengan halus (tanpa putus-putus). Suara bicara tetap penuh.
- */
-private class MicNoiseGate : JavaAudioDeviceModule.AudioRecordDataCallback {
-    private var floor = 300.0      // perkiraan level bising latar (RMS, skala 16-bit)
-    private var gain = 1.0
-    private var hold = 0
-
-    override fun onAudioDataRecorded(audioFormat: Int, channelCount: Int, sampleRate: Int, audioBuffer: java.nio.ByteBuffer) {
-        if (audioFormat != android.media.AudioFormat.ENCODING_PCM_16BIT) return
-        val buf = audioBuffer.duplicate().order(java.nio.ByteOrder.nativeOrder())
-        val n = buf.remaining() / 2
-        if (n <= 0) return
-        val start = buf.position()
-        var sum = 0.0
-        for (i in 0 until n) {
-            val v = buf.getShort(start + i * 2).toDouble()
-            sum += v * v
-        }
-        val rms = Math.sqrt(sum / n)
-        // Lantai bising: turun cepat saat hening, naik sangat lambat saat ada suara.
-        floor = if (rms < floor) floor * 0.90 + rms * 0.10 else floor * 0.9995 + rms * 0.0005
-        floor = floor.coerceIn(40.0, 3000.0)
-        val speech = rms > floor * 2.6 + 120.0
-        if (speech) hold = 25 else if (hold > 0) hold--   // ~250 ms tahan agar ujung kata tidak terpotong
-        val target = if (speech || hold > 0) 1.0 else 0.18
-        val step = if (target > gain) 0.35 else 0.06       // buka cepat, tutup pelan
-        val newGain = gain + (target - gain) * step
-        for (i in 0 until n) {
-            val g = gain + (newGain - gain) * (i.toDouble() / n)
-            val v = buf.getShort(start + i * 2) * g
-            buf.putShort(start + i * 2, v.toInt().coerceIn(-32768, 32767).toShort())
-        }
-        gain = newGain
-    }
-}
-
-/**
  * Pembungkus WebRTC untuk satu panggilan suara (hanya audio, tanpa video). Satu objek = satu sambungan.
  */
 class CallRtc(
@@ -280,8 +241,7 @@ class CallRtc(
             val adm = JavaAudioDeviceModule.builder(app)
                 .setAudioAttributes(attrs)
                 .setUseHardwareAcousticEchoCanceler(false)
-                .setUseHardwareNoiseSuppressor(false)
-                .setAudioRecordDataCallback(MicNoiseGate())
+                .setUseHardwareNoiseSuppressor(JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported())
                 .createAudioDeviceModule()
             adm.setMicrophoneMute(false)
             adm.setSpeakerMute(false)
