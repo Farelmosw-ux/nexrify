@@ -162,8 +162,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pipParams(): android.app.PictureInPictureParams {
-        // Rasio 9:20 = rasio jendela mini pada foto kecil dan besar (ukuran min/maks ditentukan sistem Android).
-        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(9, 20))
+        // Rasio 1:1 supaya jendela mini kecil dan ringkas (rasio 9:20 sebelumnya membuat jendela terlalu tinggi dan besar).
+        // Ukuran bisa diubah pengguna dengan mencubit dua jari; batas terkecilnya diatur lewat <layout> di AndroidManifest.
+        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(1, 1))
         // Tanpa aksi sendiri, sistem menampilkan kontrol sesi musik (prev / play / next) di jendela telepon.
         // Dengan satu aksi sendiri, kontrol musik tidak muncul.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -193,6 +194,19 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && callWantsPip() && id.nexrify.music.data.call.CallPip.allowed(this)) {
             runCatching { enterPictureInPictureMode(pipParams()) }
         }
+    }
+
+    /**
+     * Panggilan berakhir saat jendela mini (PiP) masih tampil: tutup jendelanya. Kalau dibiarkan, jendela mini
+     * berubah jadi tampilan obrolan aplikasi (bug sebelumnya).
+     */
+    private fun closePipIfCallEnded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode) return
+        runCatching { moveTaskToBack(true) }
+        window.decorView.postDelayed({
+            // Beberapa ROM tidak menutup PiP lewat moveTaskToBack; jendela mini tidak boleh tersisa sebagai obrolan.
+            if (!isFinishing && isInPictureInPictureMode) runCatching { finishAndRemoveTask() }
+        }, 700L)
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
@@ -285,6 +299,12 @@ class MainActivity : ComponentActivity() {
         }
         handleChatIntent(intent)
         if (savedInstanceState == null) handleLinkIntent(intent)
+
+        lifecycleScope.launch {
+            id.nexrify.music.data.call.CallManager.getInstance().phase.collect { ph ->
+                if (ph == id.nexrify.music.data.call.CallPhase.IDLE) closePipIfCallEnded()
+            }
+        }
 
         // Biar Android 12 ke atas bisa masuk PiP otomatis begitu telepon berjalan.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
