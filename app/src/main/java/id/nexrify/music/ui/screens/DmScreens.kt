@@ -104,6 +104,7 @@ import id.nexrify.music.data.account.AccountManager
 import id.nexrify.music.data.call.CallManager
 import id.nexrify.music.data.call.CallPeer
 import id.nexrify.music.data.call.CallPhase
+import id.nexrify.music.data.chat.CHAT_EMOJIS
 import id.nexrify.music.data.chat.CHAT_EMOJIS_QUICK
 import id.nexrify.music.data.chat.CHAT_MAX_LENGTH
 import id.nexrify.music.data.chat.ChatManager
@@ -122,6 +123,8 @@ import id.nexrify.music.data.playlist.PlaylistShareNav
 import id.nexrify.music.i18n.S
 import id.nexrify.music.i18n.currentStrings
 import id.nexrify.music.ui.components.ChatAvatar
+import id.nexrify.music.ui.components.IosContextMenu
+import id.nexrify.music.ui.components.IosMenuAction
 import id.nexrify.music.ui.components.ChatDateHeader
 import id.nexrify.music.ui.components.ChatProfileSheet
 import id.nexrify.music.ui.components.DmSharePicker
@@ -3266,70 +3269,45 @@ private fun DmMessageContextMenu(
     onTranslate: () -> Unit, onStar: () -> Unit, onCopy: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit
 ) {
     val colors = NexrifyAppTheme.colors
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    val sc by animateFloatAsState(if (shown) 1f else 0.86f, label = "ctxScale")
-    val al by animateFloatAsState(if (shown) 1f else 0f, label = "ctxAlpha")
     val bubbleBg = if (mine) (mineColor ?: colors.textPrimary) else colors.card
     val bubbleFg = if (mine) (if (mineColor != null) Color.White else colors.background) else colors.textPrimary
-    val cardShape = RoundedCornerShape(18.dp)
-    val emojis = remember { (listOf("❤️") + CHAT_EMOJIS_QUICK).distinct() }
+    val quick = remember { (listOf("❤️") + CHAT_EMOJIS_QUICK).distinct() }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
-        Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.66f * al))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-                .statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).scale(sc).alpha(al),
-                horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+    // Kelompok aksi ala iOS: [balas, salin, teruskan] | [terjemah, bintang, edit] | [hapus]
+    val groupA = buildList {
+        add(IosMenuAction(NexIcons.Reply, S.dmReply, onClick = onReply))
+        if (canCopy) add(IosMenuAction(NexIcons.Copy, S.dmCopy, onClick = onCopy))
+        if (canForward) add(IosMenuAction(NexIcons.Send, S.dmForward, onClick = onForward))
+    }
+    val groupB = buildList {
+        if (canTranslate) add(IosMenuAction(NexIcons.Translate, S.dmTranslate, onClick = onTranslate))
+        if (m.seq > 0) add(IosMenuAction(NexIcons.Flag, if (starred) S.dmUnstar else S.dmStar, onClick = onStar))
+        if (canEdit) add(IosMenuAction(NexIcons.Edit, S.dmEditAction, onClick = onEdit))
+    }
+    val groupC = listOf(IosMenuAction(NexIcons.DeleteOutline, S.dmDeleteAction, danger = true, onClick = onDelete))
+
+    IosContextMenu(
+        onDismiss = onDismiss,
+        alignEnd = mine,
+        reactions = if (m.seq > 0) quick else emptyList(),
+        allReactions = if (m.seq > 0) CHAT_EMOJIS else emptyList(),
+        selected = CHAT_EMOJIS.filter { m.reactions[it]?.contains(myId) == true }.toSet(),
+        onReact = onReact,
+        groups = listOf(groupA, groupB, groupC),
+        preview = {
+            Box(
+                Modifier.widthIn(max = 300.dp)
+                    .clip(RoundedCornerShape(20.dp)).background(bubbleBg)
+                    .then(if (!mine) Modifier.border(1.dp, colors.border, RoundedCornerShape(20.dp)) else Modifier)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                if (m.seq > 0) Row(
-                    Modifier.clip(RoundedCornerShape(28.dp)).background(colors.surface)
-                        .border(1.dp, colors.border, RoundedCornerShape(28.dp)).padding(horizontal = 6.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
-                ) {
-                    emojis.forEach { e ->
-                        val mineReact = m.reactions[e]?.contains(myId) == true
-                        Box(
-                            Modifier.size(42.dp).clip(CircleShape).background(if (mineReact) colors.accent.copy(alpha = 0.25f) else Color.Transparent)
-                                .clickable { onReact(e) },
-                            contentAlignment = Alignment.Center
-                        ) { Text(e, fontSize = 24.sp) }
-                    }
-                }
-                Box(
-                    Modifier.widthIn(max = 300.dp)
-                        .clip(RoundedCornerShape(20.dp)).background(bubbleBg)
-                        .then(if (!mine) Modifier.border(1.dp, colors.border, RoundedCornerShape(20.dp)) else Modifier)
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Text(
-                        dmPreview(m).ifBlank { S.dmMessageDeleted },
-                        color = bubbleFg, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 8, overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Column(
-                    Modifier.widthIn(min = 230.dp, max = 270.dp).clip(cardShape).background(colors.surface).border(1.dp, colors.border, cardShape)
-                ) {
-                    CtxRow(S.dmReply, NexIcons.Reply, false, onReply)
-                    if (canCopy) { CtxDivider(); CtxRow(S.dmCopy, NexIcons.Copy, false, onCopy) }
-                    if (canForward) { CtxDivider(); CtxRow(S.dmForward, NexIcons.Send, false, onForward) }
-                    if (canTranslate) { CtxDivider(); CtxRow(S.dmTranslate, NexIcons.Translate, false, onTranslate) }
-                    if (m.seq > 0) { CtxDivider(); CtxRow(if (starred) S.dmUnstar else S.dmStar, NexIcons.Flag, false, onStar) }
-                    if (canEdit) { CtxDivider(); CtxRow(S.dmEditAction, NexIcons.Edit, false, onEdit) }
-                    CtxDivider()
-                    CtxRow(S.dmDeleteAction, NexIcons.DeleteOutline, true, onDelete)
-                }
+                Text(
+                    dmPreview(m).ifBlank { S.dmMessageDeleted },
+                    color = bubbleFg, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 8, overflow = TextOverflow.Ellipsis
+                )
             }
         }
-    }
+    )
 }
 
 @Composable
