@@ -559,7 +559,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
 
     val colors = id.nexrify.music.ui.theme.NexrifyAppTheme.colors
 
-    val showNav = currentRoute?.startsWith(Screen.SearchPage.BASE) != true && currentRoute != "mailbox" && currentRoute != "donate" && currentRoute != "feedback" && currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true
+    val showNav = currentRoute?.startsWith(Screen.SearchPage.BASE) != true && currentRoute != "mailbox" && currentRoute != "donate" && currentRoute != "feedback" && currentRoute != "stickers" && currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
         NexAmbientBackdrop()
@@ -764,6 +764,9 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                     composable("feedback") {
                         FeedbackScreen(onBack = { navController.popBackStack() })
                     }
+                    composable("stickers") {
+                        id.nexrify.music.ui.screens.StickerStudioScreen(onBack = { navController.popBackStack() })
+                    }
                     composable(Screen.Search.route) {
                         SearchScreen(onOpenSearchPage = { q ->
                             // Tautan playlist yang ditempel di kolom cari langsung dibuka sebagai playlist.
@@ -793,7 +796,8 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                             onOpenMailbox = { navController.navigate("mailbox") },
                             onOpenDm = { navController.navigate("dm") },
                             onOpenDonate = { navController.navigate("donate") },
-                            onOpenFeedback = { navController.navigate("feedback") }
+                            onOpenFeedback = { navController.navigate("feedback") },
+                            onOpenStickers = { navController.navigate("stickers") }
                         )
                     }
                 }
