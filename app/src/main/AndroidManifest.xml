@@ -39,7 +39,7 @@
             android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|layoutDirection|locale"
             android:theme="@style/Theme.Nexrify">
-            <layout android:minWidth="120dp" android:minHeight="200dp" />
+            <layout android:minWidth="72dp" android:minHeight="72dp" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -100,6 +100,16 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/nexrify_widget_large_info" />
         </receiver>
+
+        <!-- Halaman "Pengaturan widget": dipakai saat widget dipasang dan saat ikon pensil ditekan -->
+        <activity
+            android:name=".WidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Nexrify">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <!-- Perantara tembus pandang untuk tombol Putar widget -->
         <activity
