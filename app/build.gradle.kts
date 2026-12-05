@@ -14,13 +14,13 @@ android {
         applicationId = "id.nexrify.music"
         minSdk = 26
         targetSdk = 34
-        versionCode = 44
-        versionName = "4.1.0"
+        versionCode = 45
+        versionName = "4.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // Hanya arm64-v8a: library native ML Kit/TFLite cukup dipaket 1x (bukan 2x), ini penghemat terbesar.
-        // Kalau mau dukung HP 32-bit lama, tambahkan lagi "armeabi-v7a" (APK jadi lebih besar).
-        ndk { abiFilters += listOf("arm64-v8a") }
+        // Wajib sertakan armeabi-v7a: banyak HP (Infinix Smart/Hot, Tecno Spark Go, Itel, Samsung A0x, Redmi Go, dll)
+        // memakai Android 32-bit walau chipnya 64-bit. Tanpa ini Android menolak: "aplikasi tidak kompatibel dengan ponsel Anda".
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         // Buang string bahasa library (Firebase, Material, dll) yang tidak dipakai; app punya i18n sendiri.
         resourceConfigurations += listOf("en", "in")
         vectorDrawables {
