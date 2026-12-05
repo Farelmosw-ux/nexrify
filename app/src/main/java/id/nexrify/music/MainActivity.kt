@@ -201,17 +201,26 @@ class MainActivity : ComponentActivity() {
      * berubah jadi tampilan obrolan aplikasi (bug sebelumnya).
      */
     private fun closePipIfCallEnded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        if (!(isInPictureInPictureMode || id.nexrify.music.data.call.CallPip.inPip.value)) return
+        // Beberapa ROM (MIUI/HyperOS) tidak menutup PiP lewat moveTaskToBack, jadi pastikan lewat beberapa tahap.
         runCatching { moveTaskToBack(true) }
-        window.decorView.postDelayed({
-            // Beberapa ROM tidak menutup PiP lewat moveTaskToBack; jendela mini tidak boleh tersisa sebagai obrolan.
-            if (!isFinishing && isInPictureInPictureMode) runCatching { finishAndRemoveTask() }
-        }, 700L)
+        val check = Runnable {
+            val stillPip = isInPictureInPictureMode || id.nexrify.music.data.call.CallPip.inPip.value
+            val callActive = id.nexrify.music.data.call.CallManager.getInstance().phase.value != id.nexrify.music.data.call.CallPhase.IDLE
+            if (!isFinishing && stillPip && !callActive) runCatching { finishAndRemoveTask() }
+        }
+        window.decorView.postDelayed(check, 250L)
+        window.decorView.postDelayed(check, 900L)
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         id.nexrify.music.data.call.CallPip.inPip.value = isInPictureInPictureMode
+        // Jendela mini muncul padahal tidak ada panggilan (mis. panggilan berakhir saat transisi): tutup.
+        if (isInPictureInPictureMode && !callWantsPip() &&
+            id.nexrify.music.data.call.CallManager.getInstance().phase.value == id.nexrify.music.data.call.CallPhase.IDLE
+        ) closePipIfCallEnded()
     }
 
     override fun onDestroy() {
