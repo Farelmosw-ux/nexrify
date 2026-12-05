@@ -162,9 +162,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun pipParams(): android.app.PictureInPictureParams {
-        // Rasio 1:1 supaya jendela mini kecil dan ringkas (rasio 9:20 sebelumnya membuat jendela terlalu tinggi dan besar).
-        // Ukuran bisa diubah pengguna dengan mencubit dua jari; batas terkecilnya diatur lewat <layout> di AndroidManifest.
-        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(1, 1))
+        // Gaya WhatsApp: jendela mini berdiri (potret) ~9:20, lebih besar dan lebih tinggi dari 1:1.
+        // Ukuran bisa diubah pengguna dengan mencubit dua jari.
+        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(9, 20))
         // Tanpa aksi sendiri, sistem menampilkan kontrol sesi musik (prev / play / next) di jendela telepon.
         // Dengan satu aksi sendiri, kontrol musik tidak muncul.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
