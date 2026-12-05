@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import id.nexrify.music.ui.theme.NexrifyAppTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -471,21 +472,62 @@ private fun RoundCallButton(
 @Composable
 private fun PipCallView(uid: String, av: String, name: String) {
     val me by AccountManager.getInstance().user.collectAsState()
+    val meBitmap = remember(me?.avatar) { decodeAvatar(me?.avatar) }
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.fillMaxSize().background(Color(0xFF0F161B)),
         contentAlignment = Alignment.Center
     ) {
-        val big = maxWidth * 0.62f
-        val small = maxWidth * 0.26f
-        Box(Modifier.size(big).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
-            ChatAvatar(uid, av, name, big)
-        }
+        // Foto profil 1:1 di atas latar 1:1 (bukan lingkaran polos tanpa latar).
+        val tile = maxWidth * 0.80f
+        val photo = tile * 0.82f
         Box(
-            Modifier.align(Alignment.BottomEnd).padding(8.dp).size(small)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Color(0xFF26292D)),
+            Modifier.size(tile).clip(RoundedCornerShape(tile * 0.12f)).background(Color(0xFF1B242B)),
             contentAlignment = Alignment.Center
         ) {
-            id.nexrify.music.ui.components.NexAvatar(me, small, showRole = false)
+            SquareAvatar(uid, av, name, photo, photo * 0.14f)
+        }
+        // Foto profil sendiri: kotak kecil 1:1 di pojok kanan bawah.
+        val small = maxWidth * 0.26f
+        Box(
+            Modifier.align(Alignment.BottomEnd).padding(8.dp).size(small)
+                .clip(RoundedCornerShape(small * 0.16f)).background(Color(0xFF26292D)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (meBitmap != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = meBitmap,
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().padding(small * 0.08f).clip(RoundedCornerShape(small * 0.10f))
+                )
+            } else {
+                id.nexrify.music.ui.components.NexAvatar(me, small * 0.7f, showRole = false)
+            }
+        }
+    }
+}
+
+/** Avatar persegi (sudut membulat) untuk jendela mini telepon; huruf pertama nama jadi cadangan bila belum ada foto. */
+@Composable
+private fun SquareAvatar(uid: String, av: String, name: String, size: androidx.compose.ui.unit.Dp, corner: androidx.compose.ui.unit.Dp) {
+    val colors = NexrifyAppTheme.colors
+    Box(
+        Modifier.size(size).clip(RoundedCornerShape(corner)).background(colors.card),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = name.trim().take(1).uppercase().ifEmpty { "?" },
+            color = colors.textPrimary,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            fontSize = (size.value * 0.42f).sp
+        )
+        if (av.isNotEmpty() && uid.isNotEmpty() && uid != "sys") {
+            coil.compose.AsyncImage(
+                model = id.nexrify.music.data.chat.ChatApi.avatarUrl(uid, av),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.size(size)
+            )
         }
     }
 }
