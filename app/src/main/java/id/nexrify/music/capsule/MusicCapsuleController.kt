@@ -800,34 +800,72 @@ class MusicCapsuleController(
 
     // ---------------------------------------------------------------- lirik
 
-    /** Baris lirik yang sedang dinyanyikan (hanya lirik tersinkron milik lagu yang sedang diputar). */
+    /** Penanda lagu untuk lirik yang sedang tampil, dan kapan lirik terakhir kali "kosong" (untuk masa tenggang). */
+    private var lyricTrackKey: String? = null
+    private var lyricEmptySince = 0L
+    private var lyricGen = 0
+
+    /**
+     * Baris lirik yang sedang dinyanyikan (hanya lirik tersinkron milik lagu yang sedang diputar).
+     *
+     * Lirik sengaja tidak langsung dihapus saat datanya sesaat kosong. Di ViewModel lirik dimuat ulang beberapa kali
+     * (dikosongkan, diisi, diterjemahkan, dicari ulang dengan durasi asli) dan jeda antar-baris bisa kosong sebentar;
+     * kalau tiap kekosongan langsung dianggap "tidak ada lirik", kapsul berkedip: lirik hilang lalu muncul lagi.
+     */
     private fun updateLyrics() {
         if (!attached) return
+        val settings = SettingsManager.getInstance()
+        val trackKey = player.currentMediaItem?.mediaId
+        val trackChanged = trackKey != lyricTrackKey
+        lyricTrackKey = trackKey
+
         val data = PlaybackBridge.lyrics.value
-        var text = ""
-        if (SettingsManager.getInstance().isCapsuleLyrics() && data != null && data.isSynced && data.lines.isNotEmpty() && lyricsMatchCurrentTrack(data)) {
+        var text: String? = null
+        if (settings.isCapsuleLyrics() && data != null && data.isSynced && data.lines.isNotEmpty() && lyricsMatchCurrentTrack(data)) {
             val idx = data.getCurrentLineIndex(player.currentPosition + LYRIC_LEAD_MS)
             if (idx >= 0) {
                 val raw = data.lines[idx].text.trim()
                 text = if (raw.isEmpty()) "\u266A" else raw
             }
         }
-        if (text == lyricText) return
-        lyricText = text
-        applyLyric(text)
+
+        if (text != null) {
+            lyricEmptySince = 0L
+            if (text == lyricText) return
+            lyricText = text
+            applyLyric(text)
+            return
+        }
+
+        // Tidak ada baris untuk ditampilkan.
+        if (lyricText.isEmpty()) return
+        val now = SystemClock.uptimeMillis()
+        if (lyricEmptySince == 0L) lyricEmptySince = now
+        val immediate = trackChanged || !settings.isCapsuleLyrics()
+        if (immediate || now - lyricEmptySince >= LYRIC_EMPTY_GRACE_MS) {
+            lyricEmptySince = 0L
+            lyricText = ""
+            applyLyric("")
+        }
     }
+
+    private fun normTitle(t: String): String =
+        t.lowercase().replace(Regex("[\\(\\[].*?[\\)\\]]"), " ").replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
 
     private fun lyricsMatchCurrentTrack(data: id.nexrify.music.data.lyrics.LyricsData): Boolean {
         val id = player.currentMediaItem?.mediaId
         if (!id.isNullOrEmpty() && id == data.trackId) return true
-        val title = lastTitle?.trim()?.lowercase() ?: return false
-        return title == data.title.trim().lowercase()
+        val a = normTitle(lastTitle ?: player.mediaMetadata.title?.toString().orEmpty())
+        val b = normTitle(data.title)
+        if (a.isEmpty() || b.isEmpty()) return false
+        return a == b || a.contains(b) || b.contains(a)
     }
 
     /** Tampilkan baris lirik dengan animasi: baris lama naik memudar, baris baru naik masuk dari bawah. */
     private fun applyLyric(text: String) {
         val active = if (expanded) lyricExpanded else lyricCollapsed
         val other = if (expanded) lyricCollapsed else lyricExpanded
+        val gen = ++lyricGen
         lyricScroller?.cancel()
         lyricScroller = null
         lyricCollapsed.scrollTo(0, 0)
@@ -841,7 +879,7 @@ class MusicCapsuleController(
         when {
             text.isEmpty() -> {
                 active.animate().alpha(0f).translationY(-lift).setDuration(140L).withEndAction {
-                    if (lyricText.isEmpty()) {
+                    if (gen == lyricGen && lyricText.isEmpty()) {
                         active.visibility = View.GONE
                         active.text = ""
                         updateLyricSpacer()
@@ -861,6 +899,8 @@ class MusicCapsuleController(
             }
             else -> {
                 active.animate().alpha(0f).translationY(-lift).setDuration(110L).withEndAction {
+                    // Dibatalkan oleh pergantian baris yang lebih baru: biarkan animasi baru yang bekerja.
+                    if (gen != lyricGen) return@withEndAction
                     active.text = lyricText.ifEmpty { text }
                     active.translationY = lift
                     active.animate().alpha(1f).translationY(0f).setDuration(240L).setInterpolator(decel).start()
@@ -1160,6 +1200,7 @@ class MusicCapsuleController(
         /** Blur latar kapsul lewat jendela Dialog (hanya area kapsul). Matikan untuk kembali ke latar pekat tanpa blur. */
         /** Lirik ditampilkan sedikit lebih awal supaya terasa tepat waktu. */
         private const val LYRIC_LEAD_MS = 150L
+        private const val LYRIC_EMPTY_GRACE_MS = 2_500L
         private const val USE_CAPSULE_BLUR = true
         private const val COLLAPSED_HEIGHT_DP = 38
         private const val COLLAPSED_ART_DP = 28
