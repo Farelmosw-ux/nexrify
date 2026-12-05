@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -346,6 +348,24 @@ fun NexTransparentDropdownMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true)
     ) {
-        Column(content = content)
+        // Animasi buka: menu mengembang dari pojok kanan atas (tempat tombol titik tiga) dengan sedikit memantul.
+        val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(Unit) {
+            progress.animateTo(
+                1f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 520f)
+            )
+        }
+        Column(
+            modifier = Modifier.graphicsLayer {
+                val p = progress.value
+                val sc = 0.55f + 0.45f * p
+                scaleX = sc
+                scaleY = sc
+                alpha = (p * 1.6f).coerceIn(0f, 1f)
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
+            },
+            content = content
+        )
     }
 }
