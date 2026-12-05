@@ -332,6 +332,8 @@ class Strings(val english: Boolean) {
     val menuQueue get() = t("Antrean", "Queue")
     val menuSpeedVoice get() = t("Kecepatan dan gaya suara", "Speed & voice style")
     val menuAudioOutput get() = t("Output audio", "Audio output")
+    val capsuleLyricsOn get() = t("Lirik di kapsul dinyalakan", "Capsule lyrics on")
+    val capsuleLyricsOff get() = t("Lirik di kapsul dimatikan", "Capsule lyrics off")
     val menuLinkCopied get() = t("Tautan disalin", "Link copied")
     val menuOpenArtist get() = t("Buka artis", "Go to artist")
     val menuEqualizer get() = t("Ekualiser", "Equalizer")
