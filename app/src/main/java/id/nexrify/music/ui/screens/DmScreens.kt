@@ -1456,6 +1456,8 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
     val loaded by dms.loaded.collectAsState()
     val offline by dms.offline.collectAsState()
     val stars by dms.stars.collectAsState()
+    val pins by dms.pins.collectAsState()
+    var pinCursor by remember { mutableStateOf(0) }
     val disappear by dms.disappear.collectAsState()
     val inboxList by dms.inbox.collectAsState()
     val requestIn by dms.request.collectAsState()
@@ -1819,6 +1821,35 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
             )
         }
 
+        val pinnedMsgs = messages.filter { it.seq in pins && !it.deleted }
+        if (pinnedMsgs.isNotEmpty()) {
+            val cur = pinnedMsgs[pinCursor.coerceIn(0, pinnedMsgs.size - 1) % pinnedMsgs.size]
+            Row(
+                Modifier.fillMaxWidth().background(colors.surface)
+                    .clickable {
+                        val idx = messages.indexOfFirst { it.seq == cur.seq }
+                        if (idx >= 0) flash(idx)
+                        pinCursor = (pinCursor + 1) % pinnedMsgs.size
+                    }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(NexIcons.Pin, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        (if (S.english) "Pinned" else "Disematkan") + if (pinnedMsgs.size > 1) " · ${pinnedMsgs.indexOf(cur) + 1}/${pinnedMsgs.size}" else "",
+                        color = colors.accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                    )
+                    Text(dmPreview(cur).ifBlank { "…" }, color = colors.textPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(Modifier.size(32.dp).clip(CircleShape).clickable { dms.togglePin(cur.seq) }, contentAlignment = Alignment.Center) {
+                    Icon(NexIcons.Close, null, tint = colors.textMuted, modifier = Modifier.size(16.dp))
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
+        }
+
         if (searching) {
             Column(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 12.dp, vertical = 8.dp)) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(colors.card).border(1.dp, colors.border, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -1861,7 +1892,13 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
                         val nextMsg = messages.getOrNull(i + 1)
                         val groupedPrev = prev != null && dmSameGroup(prev, m)
                         val groupedNext = dmSameGroup(m, nextMsg)
-                        if (m.call != null) DmCallRow(m, m.uid == myId, onRecordVoice = { if (!recording) startVoice() }, onCallBack = { placeCall() }, onTap = { placeCall() }, onLong = { if (m.seq > 0) deleteMsg = m }) else DmBubble(
+                        if (m.call != null) DmCallRow(
+                            m, m.uid == myId, myId = myId, pinned = m.seq in pins, highlight = highlightSeq == m.seq,
+                            onRecordVoice = { if (!recording) startVoice() }, onCallBack = { placeCall() }, onTap = { placeCall() },
+                            onLong = { if (m.seq > 0) menuMsg = m },
+                            onReact = { e -> scope.launch { dms.react(m.seq, e) } },
+                            onSwipeReply = { if (m.seq > 0 && !m.deleted) { replyTo = m; editing = null } }
+                        ) else DmBubble(
                             firstInGroup = !groupedPrev, lastInGroup = !groupedNext,
                             m = m, mine = m.uid == myId, read = m.uid == myId && m.seq > 0 && peerRead >= m.seq, myId = myId,
                             starred = m.seq in stars,
@@ -2110,7 +2147,9 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
             m = m, mine = mine, myId = myId,
             mineColor = BUBBLE_THEMES.getOrNull(shownPeer?.uid?.let { dms.theme(it) } ?: 0),
             starred = m.seq in stars,
-            canForward = m.voice == null && m.image == null,
+            canForward = m.voice == null && m.image == null && m.call == null,
+            pinned = m.seq in pins,
+            onPin = { menuMsg = null; dms.togglePin(m.seq) },
             canTranslate = m.text.isNotBlank() && m.seq !in translations,
             canCopy = m.text.isNotBlank(),
             canEdit = mine && m.text.isNotBlank() && m.song == null && System.currentTimeMillis() - m.ts < EDIT_WINDOW,
@@ -3070,7 +3109,11 @@ private fun PinPad(title: String, error: String?, onComplete: (String) -> Unit) 
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun DmCallRow(m: DmMessage, mine: Boolean, onRecordVoice: () -> Unit, onCallBack: () -> Unit, onTap: () -> Unit, onLong: () -> Unit) {
+private fun DmCallRow(
+    m: DmMessage, mine: Boolean, myId: String, pinned: Boolean, highlight: Boolean,
+    onRecordVoice: () -> Unit, onCallBack: () -> Unit, onTap: () -> Unit, onLong: () -> Unit,
+    onReact: (String) -> Unit, onSwipeReply: () -> Unit
+) {
     val colors = NexrifyAppTheme.colors
     val c = m.call ?: return
     val missedIn = c.status == "missed" && !mine
@@ -3084,7 +3127,23 @@ private fun DmCallRow(m: DmMessage, mine: Boolean, onRecordVoice: () -> Unit, on
     }
     val canAct = (!mine && c.status != "ended") || (mine && c.status != "ended")
     val shape = RoundedCornerShape(topStart = if (mine) 16.dp else 4.dp, topEnd = if (mine) 4.dp else 16.dp, bottomStart = 16.dp, bottomEnd = 16.dp)
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+    var drag by remember { mutableStateOf(0f) }
+    val trigger = with(LocalDensity.current) { 56.dp.toPx() }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .offset { IntOffset(drag.roundToInt(), 0) }
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (highlight) colors.accent.copy(alpha = 0.22f) else Color.Transparent)
+            .pointerInput(m.seq) {
+                detectHorizontalDragGestures(
+                    onHorizontalDrag = { change, amount -> change.consume(); drag = (drag + amount * 0.6f).coerceIn(0f, trigger * 1.4f) },
+                    onDragEnd = { if (drag >= trigger) onSwipeReply(); drag = 0f },
+                    onDragCancel = { drag = 0f }
+                )
+            },
+        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start
+    ) {
+      Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
         Column(Modifier.widthIn(min = 220.dp, max = 300.dp).clip(shape).background(bg).padding(6.dp)) {
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(fg.copy(alpha = 0.08f))
@@ -3113,6 +3172,27 @@ private fun DmCallRow(m: DmMessage, mine: Boolean, onRecordVoice: () -> Unit, on
                 }
             }
         }
+        if (pinned) Icon(NexIcons.Pin, null, tint = colors.accent, modifier = Modifier.padding(top = 2.dp).size(12.dp))
+        if (m.reactions.isNotEmpty() && !m.deleted) {
+            Row(
+                Modifier.padding(top = 3.dp).clip(RoundedCornerShape(14.dp)).background(colors.surface)
+                    .border(1.dp, colors.border, RoundedCornerShape(14.dp)).padding(horizontal = 4.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                m.reactions.entries.forEach { (emoji, users) ->
+                    val me = users.contains(myId)
+                    Row(
+                        Modifier.clip(RoundedCornerShape(11.dp)).background(if (me) colors.accent.copy(alpha = 0.22f) else Color.Transparent)
+                            .clickable { onReact(emoji) }.padding(horizontal = 5.dp, vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(emoji, fontSize = 14.sp)
+                        if (users.size > 1) Text(" ${users.size}", color = colors.textSecondary, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
+      }
     }
 }
 
@@ -3264,6 +3344,7 @@ private fun DmProfileCard(username: String, fg: Color, sub: Color) {
 @Composable
 private fun DmMessageContextMenu(
     m: DmMessage, mine: Boolean, myId: String, mineColor: Color?, starred: Boolean,
+    pinned: Boolean, onPin: () -> Unit,
     canForward: Boolean, canTranslate: Boolean, canCopy: Boolean, canEdit: Boolean,
     onDismiss: () -> Unit, onReact: (String) -> Unit, onReply: () -> Unit, onForward: () -> Unit,
     onTranslate: () -> Unit, onStar: () -> Unit, onCopy: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit
@@ -3281,7 +3362,8 @@ private fun DmMessageContextMenu(
     }
     val groupB = buildList {
         if (canTranslate) add(IosMenuAction(NexIcons.Translate, S.dmTranslate, onClick = onTranslate))
-        if (m.seq > 0) add(IosMenuAction(NexIcons.Flag, if (starred) S.dmUnstar else S.dmStar, onClick = onStar))
+        if (m.seq > 0) add(IosMenuAction(NexIcons.Pin, if (pinned) (if (S.english) "Unpin" else "Lepas sematan") else (if (S.english) "Pin" else "Sematkan"), onClick = onPin))
+        if (m.seq > 0 && m.call == null) add(IosMenuAction(NexIcons.Flag, if (starred) S.dmUnstar else S.dmStar, onClick = onStar))
         if (canEdit) add(IosMenuAction(NexIcons.Edit, S.dmEditAction, onClick = onEdit))
     }
     val groupC = listOf(IosMenuAction(NexIcons.DeleteOutline, S.dmDeleteAction, danger = true, onClick = onDelete))
