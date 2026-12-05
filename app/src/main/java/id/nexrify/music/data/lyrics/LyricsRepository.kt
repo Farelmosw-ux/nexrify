@@ -41,7 +41,9 @@ class LyricsRepository(private val context: Context) {
         artist: String,
         durationSeconds: Long = 0L,
         autoTranslate: Boolean = true,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        /** Diisi true kalau lirik TIDAK ketemu karena jaringan/server bermasalah (bukan karena lagunya memang tanpa lirik). */
+        failureSink: java.util.concurrent.atomic.AtomicBoolean? = null
     ): LyricsData? = withContext(Dispatchers.IO) {
         if (forceRefresh) clearCache(trackId)
 
@@ -104,8 +106,36 @@ class LyricsRepository(private val context: Context) {
             synchronized(negativeCache) { negativeCache.put(trackId, System.currentTimeMillis()) }
             runCatching { emptyMarker.createNewFile() }
         }
+        if (found == null && outcome.failed) failureSink?.set(true)
         // Kalau gagal karena jaringan: TIDAK dicatat sebagai "tidak ada lirik", jadi dicoba lagi lain kali.
         found
+    }
+
+    /**
+     * Lirik yang sudah ada di cache (memori atau disk), tanpa permintaan jaringan. Dipakai pencarian lirik untuk memeriksa
+     * kandidat secepat mungkin dan saat offline. Null = belum pernah diambil (belum tentu tidak punya lirik).
+     */
+    fun peekCachedLyrics(trackId: String): LyricsData? {
+        synchronized(memCache) { memCache.get(trackId)?.let { return it } }
+        val f = File(diskCacheDir, "$trackId.json")
+        if (!f.exists()) return null
+        return try {
+            val cached = parseLyricsJson(f.readText())
+            if (cached != null && isValidLyricsLines(cached.lines)) {
+                synchronized(memCache) { memCache.put(trackId, cached) }
+                cached
+            } else null
+        } catch (_: Exception) { null }
+    }
+
+    /** True kalau sudah terbukti (dalam masa cache) bahwa lagu ini tidak punya lirik di sumber manapun. */
+    fun isKnownWithoutLyrics(trackId: String): Boolean {
+        val now = System.currentTimeMillis()
+        synchronized(negativeCache) {
+            negativeCache.get(trackId)?.let { if (now - it < NEGATIVE_CACHE_TTL) return true }
+        }
+        val marker = File(diskCacheDir, "$trackId.empty")
+        return marker.exists() && now - marker.lastModified() < NEGATIVE_CACHE_TTL
     }
 
     private fun pruneDiskCacheIfNeeded() {
