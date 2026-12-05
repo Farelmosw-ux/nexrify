@@ -278,6 +278,11 @@ class MusicCapsuleController(
             // View baru selalu kosong. Pasang lagi sampul terakhir, kalau tidak sampul hilang tiap kapsul
             // muncul ulang (misalnya setelah keluar dari aplikasi) karena key sampulnya tidak berubah.
             placeholderShown = false
+            // View baru: lirik harus dipasang ulang. Tanpa ini teks lirik dianggap "masih sama" dan kapsul kosong
+            // sampai baris berikutnya (penyebab lirik ilang-ilang tiap kapsul muncul lagi).
+            lyricText = ""
+            lyricEmptySince = 0L
+            lyricGen++
             val cached = lastBitmap
             if (cached != null) artView.setImageBitmap(cached) else showPlaceholder()
             updateLock()
@@ -831,7 +836,12 @@ class MusicCapsuleController(
 
         if (text != null) {
             lyricEmptySince = 0L
-            if (text == lyricText) return
+            if (text == lyricText) {
+                // Teks sama tetapi tampilannya kosong (view dibuat ulang / animasi terpotong): pasang ulang.
+                val v = if (expanded) lyricExpanded else lyricCollapsed
+                if (v.visibility != View.VISIBLE || v.text.isNullOrEmpty()) applyLyric(text)
+                return
+            }
             lyricText = text
             applyLyric(text)
             return
