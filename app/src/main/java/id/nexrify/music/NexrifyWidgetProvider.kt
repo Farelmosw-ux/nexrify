@@ -16,6 +16,7 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import id.nexrify.music.data.streak.FlameState
 import id.nexrify.music.data.streak.StreakManager
@@ -47,6 +48,10 @@ open class NexrifyWidgetProvider : AppWidgetProvider() {
         safeUpdate(context, manager, intArrayOf(id), kind)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetConfig.delete(context, appWidgetIds)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         when (intent.action) {
@@ -75,6 +80,10 @@ open class NexrifyWidgetProvider : AppWidgetProvider() {
 
         @Volatile private var cachedArtwork: Bitmap? = null
         @Volatile private var cachedArtworkTitle: String? = null
+        @Volatile private var cachedArtColor: Int = 0xFF3A4256.toInt()
+        @Volatile private var posMs: Long = 0L
+        @Volatile private var durMs: Long = 0L
+        private val DEFAULT_ART_COLOR: Int = 0xFF3A4256.toInt()
 
         private val providers = listOf(
             NexrifyWidgetProvider::class.java to KIND_COMPACT,
@@ -132,6 +141,7 @@ open class NexrifyWidgetProvider : AppWidgetProvider() {
 
         fun updateArtwork(context: Context, bitmap: Bitmap) {
             cachedArtwork = shrink(bitmap)
+            cachedArtColor = dominantColor(cachedArtwork!!)
             refresh(context)
         }
 
@@ -176,69 +186,163 @@ open class NexrifyWidgetProvider : AppWidgetProvider() {
             c.drawBitmap(art, null, RectF(l, t, l + dw, t + dh), paint)
         }
 
+        /** Blur ringan: kecilkan sampul lalu rata-ratakan piksel dua kali. Murah, cukup halus untuk latar kaca. */
+        private fun softBlur(art: Bitmap, side: Int): Bitmap {
+            val w = side.coerceAtLeast(6)
+            val h = (side * art.height.toFloat() / art.width).toInt().coerceAtLeast(6)
+            val small = Bitmap.createScaledBitmap(art, w, h, true)
+            val px = IntArray(w * h)
+            small.getPixels(px, 0, w, 0, 0, w, h)
+            val r = 2
+            repeat(2) {
+                val tmp = IntArray(px.size)
+                for (y in 0 until h) for (x in 0 until w) {
+                    var a = 0; var rr = 0; var g = 0; var b = 0; var n = 0
+                    for (k in -r..r) {
+                        val xx = (x + k).coerceIn(0, w - 1)
+                        val p = px[y * w + xx]
+                        a += p ushr 24; rr += (p shr 16) and 255; g += (p shr 8) and 255; b += p and 255; n++
+                    }
+                    tmp[y * w + x] = ((a / n) shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
+                }
+                for (y in 0 until h) for (x in 0 until w) {
+                    var a = 0; var rr = 0; var g = 0; var b = 0; var n = 0
+                    for (k in -r..r) {
+                        val yy = (y + k).coerceIn(0, h - 1)
+                        val p = tmp[yy * w + x]
+                        a += p ushr 24; rr += (p shr 16) and 255; g += (p shr 8) and 255; b += p and 255; n++
+                    }
+                    px[y * w + x] = ((a / n) shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
+                }
+            }
+            small.setPixels(px, 0, w, 0, 0, w, h)
+            return small
+        }
+
+        /** Warna dominan sampul (rata-rata berbobot kejenuhan). */
+        private fun dominantColor(art: Bitmap): Int {
+            return try {
+                val s = Bitmap.createScaledBitmap(art, 16, 16, true)
+                var r = 0.0; var g = 0.0; var b = 0.0; var wSum = 0.0
+                val hsv = FloatArray(3)
+                for (y in 0 until 16) for (x in 0 until 16) {
+                    val p = s.getPixel(x, y)
+                    Color.colorToHSV(p, hsv)
+                    val w = 0.15 + hsv[1] * hsv[2]
+                    r += Color.red(p) * w; g += Color.green(p) * w; b += Color.blue(p) * w; wSum += w
+                }
+                Color.rgb((r / wSum).toInt(), (g / wSum).toInt(), (b / wSum).toInt())
+            } catch (_: Throwable) { DEFAULT_ART_COLOR }
+        }
+
+        private fun withAlpha(color: Int, a: Float): Int =
+            (color and 0x00FFFFFF) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
+
+        private fun luminance(c: Int): Float =
+            (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f
+
+        private class Ink(val main: Int, val soft: Int, val lightBg: Boolean, val accent: Int)
+
+        private fun resolveInk(cfg: WidgetConfig, hasArt: Boolean): Ink {
+            val artColor = cachedArtColor
+            val lightBg = cfg.style == WidgetConfig.STYLE_LIGHT ||
+                (cfg.style == WidgetConfig.STYLE_ART && luminance(artColor) > 0.62f)
+            val main = if (lightBg) Color.parseColor("#FF0B0D12") else Color.WHITE
+            val soft = withAlpha(main, 0.72f)
+            val accent = if (cfg.accent != WidgetConfig.ACCENT_FROM_ART) cfg.accent
+            else if (!hasArt) (if (lightBg) main else Color.parseColor("#FFA5F3FC"))
+            else {
+                val hsv = FloatArray(3)
+                Color.colorToHSV(artColor, hsv)
+                if (lightBg) { hsv[2] = hsv[2].coerceAtMost(0.5f) } else { hsv[2] = hsv[2].coerceAtLeast(0.92f); hsv[1] = hsv[1].coerceAtMost(0.55f) }
+                Color.HSVToColor(hsv)
+            }
+            return Ink(main, soft, lightBg, accent)
+        }
+
         /**
-         * Latar widget 2x2 dan 4x2 digambar sendiri (RemoteViews tidak bisa memotong sudut membulat).
-         * Kotak: sampul penuh dengan gradasi gelap di bawah. Besar: sampul diburamkan jadi nuansa warna.
+         * Latar widget digambar sendiri (RemoteViews tidak bisa memotong sudut membulat): kaca dengan sampul
+         * diburamkan, kaca bening, gelap, terang, atau warna sampul. Kilau, ketebalan, lengkung, dan blur
+         * mengikuti pengaturan widget.
          */
-        private fun backdrop(context: Context, art: Bitmap?, wDp: Int, hDp: Int, blurred: Boolean): Bitmap {
+        private fun backdrop(context: Context, art: Bitmap?, cfg: WidgetConfig, wDp: Int, hDp: Int): Bitmap {
             val d = context.resources.displayMetrics.density
             var w = (wDp * d)
             var h = (hDp * d)
             val longest = maxOf(w, h)
-            if (longest > 640f) { val k = 640f / longest; w *= k; h *= k }
+            val k = if (longest > 640f) 640f / longest else 1f
+            w *= k; h *= k
             val wi = w.toInt().coerceAtLeast(64)
             val hi = h.toInt().coerceAtLeast(64)
-            val radius = 24f * d * (wi / (wDp * d).coerceAtLeast(1f)).coerceAtMost(1f)
+            val radius = (cfg.corner / 100f * 36f) * d * k
+            val thick = cfg.thickness / 100f
+            val shine = cfg.shine / 100f
+            val blur = cfg.artBlur / 100f
 
             val out = Bitmap.createBitmap(wi, hi, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
             val rect = RectF(0f, 0f, wi.toFloat(), hi.toFloat())
             c.clipPath(Path().apply { addRoundRect(rect, radius, radius, Path.Direction.CW) })
             val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+            val side = (72f * (1f - blur * 0.9f)).toInt()
+            fun drawBlurred(alpha: Float) {
+                if (art == null) return
+                val p = Paint(smooth).apply { this.alpha = (alpha.coerceIn(0f, 1f) * 255).toInt() }
+                drawCenterCrop(c, softBlur(art, side), wi.toFloat(), hi.toFloat(), p)
+            }
 
-            c.drawColor(Color.parseColor("#FF0C1017"))
-            if (art != null) {
-                if (blurred) {
-                    val tiny = Bitmap.createScaledBitmap(art, 20, 20, true)
-                    drawCenterCrop(c, tiny, wi.toFloat(), hi.toFloat(), smooth)
-                    c.drawColor(Color.parseColor("#9E0A0D12"))
-                } else {
-                    drawCenterCrop(c, art, wi.toFloat(), hi.toFloat(), smooth)
+            when (cfg.style) {
+                WidgetConfig.STYLE_CLEAR -> {
+                    drawBlurred(0.30f + 0.30f * thick)
+                    c.drawColor(withAlpha(Color.WHITE, 0.05f + 0.10f * thick))
+                    c.drawColor(withAlpha(Color.BLACK, 0.12f))
                 }
-            } else {
-                val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                WidgetConfig.STYLE_DARK -> {
+                    c.drawColor(withAlpha(Color.parseColor("#0C1017"), 0.72f + 0.26f * thick))
+                    drawBlurred(0.28f * blur)
+                }
+                WidgetConfig.STYLE_LIGHT -> {
+                    c.drawColor(withAlpha(Color.parseColor("#F7F8FB"), 0.70f + 0.28f * thick))
+                    drawBlurred(0.18f * blur)
+                }
+                WidgetConfig.STYLE_ART -> {
+                    c.drawColor(withAlpha(cachedArtColor, 0.78f + 0.20f * thick))
+                    drawBlurred(0.35f * blur + 0.1f)
+                }
+                else -> { // kaca
+                    if (art == null) c.drawColor(withAlpha(Color.parseColor("#0C1017"), 0.80f))
+                    drawBlurred(0.55f + 0.35f * thick)
+                    c.drawColor(withAlpha(Color.parseColor("#0A0D12"), 0.15f + 0.25f * thick))
+                }
+            }
+            if (art == null && cfg.style != WidgetConfig.STYLE_LIGHT && cfg.style != WidgetConfig.STYLE_ART) {
+                c.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     shader = RadialGradient(
                         wi * 0.85f, hi * 0.1f, maxOf(wi, hi) * 0.9f,
                         intArrayOf(Color.parseColor("#4DA5F3FC"), Color.parseColor("#00A5F3FC")), null, Shader.TileMode.CLAMP
                     )
-                }
-                c.drawRect(rect, glow)
+                })
             }
-            if (!blurred) {
-                val shade = Paint().apply {
-                    shader = LinearGradient(
-                        0f, hi * 0.18f, 0f, hi.toFloat(),
-                        intArrayOf(Color.TRANSPARENT, Color.parseColor("#B30A0D12"), Color.parseColor("#F20A0D12")),
-                        floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
-                    )
-                }
-                c.drawRect(rect, shade)
-            } else {
-                val shade = Paint().apply {
-                    shader = LinearGradient(
-                        0f, 0f, wi.toFloat(), 0f,
-                        intArrayOf(Color.parseColor("#33000000"), Color.parseColor("#66000000")), null, Shader.TileMode.CLAMP
-                    )
-                }
-                c.drawRect(rect, shade)
-            }
-            // Garis tepi tipis supaya widget terlihat "kaca" di atas wallpaper terang.
+            // Kilau kaca: pantulan putih miring dari pojok kiri atas.
+            c.drawRect(rect, Paint().apply {
+                shader = LinearGradient(
+                    0f, 0f, wi * 0.8f, hi * 0.9f,
+                    intArrayOf(withAlpha(Color.WHITE, 0.06f + 0.30f * shine), withAlpha(Color.WHITE, 0f)),
+                    floatArrayOf(0f, 0.6f), Shader.TileMode.CLAMP
+                )
+            })
+            // Garis tepi: terang di atas, redup di bawah. Ketebalan kaca ikut menebalkan garis.
+            val bw = (0.8f + 1.4f * thick) * d * k
             val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = d
-                color = Color.parseColor("#33FFFFFF")
+                strokeWidth = bw
+                shader = LinearGradient(
+                    0f, 0f, 0f, hi.toFloat(),
+                    withAlpha(Color.WHITE, 0.22f + 0.55f * shine), withAlpha(Color.WHITE, 0.08f + 0.12f * shine),
+                    Shader.TileMode.CLAMP
+                )
             }
-            c.drawRoundRect(RectF(d / 2, d / 2, wi - d / 2, hi - d / 2), radius, radius, stroke)
+            c.drawRoundRect(RectF(bw / 2, bw / 2, wi - bw / 2, hi - bw / 2), radius, radius, stroke)
             return out
         }
 
@@ -249,72 +353,188 @@ open class NexrifyWidgetProvider : AppWidgetProvider() {
             return w to h
         }
 
+        private fun fmt(ms: Long): String {
+            val s = (ms.coerceAtLeast(0) / 1000).toInt()
+            return "%d:%02d".format(s / 60, s % 60)
+        }
+
+        private fun progressBitmap(context: Context, wDp: Int, frac: Float, ink: Ink): Bitmap {
+            val d = context.resources.displayMetrics.density
+            val wpx = (wDp * d).toInt().coerceIn(120, 480)
+            val hpx = (6 * d).toInt().coerceAtLeast(6)
+            val bmp = Bitmap.createBitmap(wpx, hpx, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            val r = hpx / 2f
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.color = withAlpha(ink.main, 0.28f)
+            c.drawRoundRect(RectF(0f, 0f, wpx.toFloat(), hpx.toFloat()), r, r, p)
+            val fill = (wpx * frac.coerceIn(0f, 1f)).coerceAtLeast(if (frac > 0f) hpx.toFloat() else 0f)
+            if (fill > 0f) {
+                p.color = ink.accent
+                c.drawRoundRect(RectF(0f, 0f, fill, hpx.toFloat()), r, r, p)
+            }
+            return bmp
+        }
+
+        private fun layoutFor(kind: Int) = when (kind) {
+            KIND_SQUARE -> R.layout.widget_square
+            KIND_LARGE -> R.layout.widget_large
+            else -> R.layout.widget_player
+        }
+
+        private fun kindOf(manager: AppWidgetManager, id: Int): Int {
+            val cn = manager.getAppWidgetInfo(id)?.provider?.className.orEmpty()
+            return when {
+                cn.endsWith("NexrifyWidgetSquareProvider") -> KIND_SQUARE
+                cn.endsWith("NexrifyWidgetLargeProvider") -> KIND_LARGE
+                else -> KIND_COMPACT
+            }
+        }
+
+        /** Dipanggil tiap detik dari pemutar (thread utama): memperbarui bilah progres saja, tanpa menggambar ulang latar. */
+        fun updateProgress(context: Context, posMs: Long, durMs: Long) {
+            this.posMs = posMs
+            this.durMs = durMs
+            try {
+                val manager = AppWidgetManager.getInstance(context)
+                for ((cls, kind) in providers) {
+                    if (kind == KIND_COMPACT) continue
+                    for (id in manager.getAppWidgetIds(ComponentName(context, cls))) {
+                        val cfg = WidgetConfig.load(context, id)
+                        if (!cfg.showProgress) continue
+                        val (w, _) = sizeDp(manager, id, if (kind == KIND_SQUARE) 146 else 300, 146)
+                        val ink = resolveInk(cfg, cachedArtwork != null)
+                        val v = RemoteViews(context.packageName, layoutFor(kind))
+                        val barW = if (kind == KIND_LARGE) w - 28 - 98 - 14 - 80 else w - 24 - 80
+                        v.setImageViewBitmap(R.id.widget_progress, progressBitmap(context, barW, if (durMs > 0) posMs.toFloat() / durMs else 0f, ink))
+                        v.setTextViewText(R.id.widget_time_cur, fmt(posMs))
+                        v.setTextViewText(R.id.widget_time_total, fmt(durMs))
+                        manager.partiallyUpdateAppWidget(id, v)
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
         // ------------------------------------------------------------------ tampilan
 
+        /** Tampilan pratinjau untuk halaman pengaturan (tanpa aksi klik, dengan contoh lagu bila belum ada). */
+        fun buildPreview(context: Context, kind: Int, cfg: WidgetConfig, wDp: Int, hDp: Int): RemoteViews =
+            buildViews(context, kind, cfg, wDp, hDp, preview = true)
+
+        fun previewBaseColor(): Int = cachedArtColor
+
+        fun kindForWidget(context: Context, id: Int): Int = kindOf(AppWidgetManager.getInstance(context), id)
+
         private fun buildViews(context: Context, manager: AppWidgetManager, id: Int, kind: Int): RemoteViews {
+            val (w, h) = when (kind) {
+                KIND_SQUARE -> sizeDp(manager, id, 146, 146)
+                KIND_LARGE -> sizeDp(manager, id, 300, 146)
+                else -> sizeDp(manager, id, 300, 70)
+            }
+            return buildViews(context, kind, WidgetConfig.load(context, id), w, h, preview = false)
+        }
+
+        private fun buildViews(context: Context, kind: Int, cfg: WidgetConfig, wDp: Int, hDp: Int, preview: Boolean): RemoteViews {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            val title = prefs.getString("title", "").orEmpty()
-            val artist = prefs.getString("artist", "").orEmpty()
+            var title = prefs.getString("title", "").orEmpty()
+            var artist = prefs.getString("artist", "").orEmpty()
             val playing = prefs.getBoolean("playing", false) && PlaybackService.alive
             val liked = prefs.getBoolean("liked", false)
             val d = context.resources.displayMetrics.density
             val art = cachedArtwork
-            val idle = title.isBlank()
+            var idle = title.isBlank()
+            var pos = posMs
+            var dur = durMs
+            if (preview && idle) { title = "Judul lagu"; artist = "Nama artis"; idle = false; pos = 48_000; dur = 286_000 }
 
-            val layout = when (kind) {
-                KIND_SQUARE -> R.layout.widget_square
-                KIND_LARGE -> R.layout.widget_large
-                else -> R.layout.widget_player
-            }
-            val views = RemoteViews(context.packageName, layout)
+            val views = RemoteViews(context.packageName, layoutFor(kind))
+            val ink = resolveInk(cfg, art != null)
+            val scale = when (cfg.textSize) { WidgetConfig.TEXT_SMALL -> 0.88f; WidgetConfig.TEXT_LARGE -> 1.14f; else -> 1f }
+            val (titleSp, artistSp) = when (kind) { KIND_LARGE -> 17f to 12f; KIND_SQUARE -> 14f to 12f; else -> 14f to 11f }
 
             views.setTextViewText(R.id.widget_title, if (idle) "Nexrify" else title)
-            views.setTextViewText(
-                R.id.widget_artist,
-                if (idle) currentStrings().noSongPlaying else artist
-            )
+            views.setTextViewText(R.id.widget_artist, if (idle) currentStrings().noSongPlaying else artist)
+            views.setTextColor(R.id.widget_title, ink.main)
+            views.setTextColor(R.id.widget_artist, ink.soft)
+            views.setTextViewTextSize(R.id.widget_title, android.util.TypedValue.COMPLEX_UNIT_SP, titleSp * scale)
+            views.setTextViewTextSize(R.id.widget_artist, android.util.TypedValue.COMPLEX_UNIT_SP, artistSp * scale)
+
+            // Tombol putar: bulat (lingkaran penuh) atau polos (hanya ikon).
             views.setImageViewResource(R.id.widget_play, if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
+            if (cfg.playRound) {
+                views.setInt(R.id.widget_play, "setBackgroundResource", if (ink.lightBg) R.drawable.widget_play_bg_dark else R.drawable.widget_play_bg)
+                views.setInt(R.id.widget_play, "setColorFilter", if (ink.lightBg) Color.WHITE else Color.parseColor("#FF0B0D12"))
+            } else {
+                views.setInt(R.id.widget_play, "setBackgroundResource", 0)
+                views.setInt(R.id.widget_play, "setColorFilter", ink.main)
+            }
+            views.setInt(R.id.widget_prev, "setColorFilter", ink.main)
+            views.setInt(R.id.widget_next, "setColorFilter", ink.main)
+            views.setImageViewResource(R.id.widget_like, if (liked) R.drawable.ic_widget_heart_on else R.drawable.ic_heart_outline)
+            views.setInt(R.id.widget_like, "setColorFilter", if (liked) 0 else ink.main)
 
             // Api streak: abu (belum mendengarkan hari ini), merah menyala, biru menyala (30 hari ke atas).
             val streak = StreakManager.snapshot(context)
             val (flameRes, flameInk) = when (streak.state) {
                 FlameState.BLUE -> R.drawable.ic_flame_blue to Color.parseColor("#FF6FC3FF")
                 FlameState.RED -> R.drawable.ic_flame_red to Color.parseColor("#FFFF7A59")
-                else -> R.drawable.ic_flame_gray to Color.parseColor("#FFB9BFCA")
+                else -> R.drawable.ic_flame_gray to (if (ink.lightBg) Color.parseColor("#FF6B7280") else Color.parseColor("#FFB9BFCA"))
             }
             views.setImageViewResource(R.id.widget_streak_icon, flameRes)
             views.setTextViewText(R.id.widget_streak_text, streak.count.toString())
             views.setTextColor(R.id.widget_streak_text, flameInk)
 
-            when (kind) {
-                KIND_SQUARE -> {
-                    val (w, h) = sizeDp(manager, id, 146, 146)
-                    views.setImageViewBitmap(R.id.widget_backdrop, backdrop(context, art, w, h, blurred = false))
+            // Tampil / sembunyi sesuai pengaturan.
+            views.setViewVisibility(R.id.widget_streak_box, if (cfg.showStreak) View.VISIBLE else View.GONE)
+            views.setViewVisibility(R.id.widget_like, if (cfg.showLike) View.VISIBLE else View.GONE)
+            val pn = if (cfg.showPrevNext) View.VISIBLE else View.GONE
+            views.setViewVisibility(R.id.widget_prev, pn)
+            views.setViewVisibility(R.id.widget_next, pn)
+            views.setViewVisibility(R.id.widget_artwork, if (cfg.showArt) View.VISIBLE else View.GONE)
+
+            val artSidePx = (when (kind) { KIND_LARGE -> 98; KIND_SQUARE -> 58; else -> 50 } * d).toInt()
+            if (cfg.showArt) {
+                val radius = when (cfg.artShape) {
+                    WidgetConfig.SHAPE_CIRCLE -> artSidePx / 2f
+                    WidgetConfig.SHAPE_SQUARE -> artSidePx * 0.06f
+                    else -> artSidePx * 0.22f
                 }
-                KIND_LARGE -> {
-                    val (w, h) = sizeDp(manager, id, 300, 146)
-                    views.setImageViewBitmap(R.id.widget_backdrop, backdrop(context, art, w, h, blurred = true))
-                    setArt(views, art, (98 * d).toInt(), 16f * d)
-                    views.setImageViewResource(R.id.widget_like, if (liked) R.drawable.ic_widget_heart_on else R.drawable.ic_heart_outline)
-                    views.setOnClickPendingIntent(R.id.widget_like, broadcast(context, ACTION_LIKE, 5))
-                }
-                else -> setArt(views, art, (50 * d).toInt(), 14f * d)
+                setArt(views, art, artSidePx, radius)
             }
 
-            views.setOnClickPendingIntent(R.id.widget_prev, broadcast(context, ACTION_PREV, 1))
-            views.setOnClickPendingIntent(R.id.widget_next, broadcast(context, ACTION_NEXT, 3))
-            // Jeda lewat broadcast (proses pemutar hidup). Putar lewat activity tembus pandang supaya selalu bisa jalan.
-            views.setOnClickPendingIntent(
-                R.id.widget_play,
-                if (playing) broadcast(context, ACTION_PAUSE, 2) else playActivity(context)
-            )
+            if (kind != KIND_COMPACT) {
+                views.setViewVisibility(R.id.widget_progress_row, if (cfg.showProgress) View.VISIBLE else View.GONE)
+                val tv = if (cfg.showTime) View.VISIBLE else View.GONE
+                views.setViewVisibility(R.id.widget_time_cur, tv)
+                views.setViewVisibility(R.id.widget_time_total, tv)
+                views.setTextColor(R.id.widget_time_cur, ink.main)
+                views.setTextColor(R.id.widget_time_total, ink.main)
+                views.setTextViewText(R.id.widget_time_cur, fmt(pos))
+                views.setTextViewText(R.id.widget_time_total, fmt(dur))
+                val barW = if (kind == KIND_LARGE) wDp - 28 - (if (cfg.showArt) 98 + 14 else 0) - (if (cfg.showTime) 80 else 0)
+                else wDp - 24 - (if (cfg.showTime) 80 else 0)
+                views.setImageViewBitmap(R.id.widget_progress, progressBitmap(context, barW, if (dur > 0) pos.toFloat() / dur else 0f, ink))
+            }
 
-            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            if (launch != null) {
-                val open = PendingIntent.getActivity(
-                    context, 4, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            views.setImageViewBitmap(R.id.widget_backdrop, backdrop(context, art, cfg, wDp, hDp))
+
+            if (!preview) {
+                views.setOnClickPendingIntent(R.id.widget_like, broadcast(context, ACTION_LIKE, 5))
+                views.setOnClickPendingIntent(R.id.widget_prev, broadcast(context, ACTION_PREV, 1))
+                views.setOnClickPendingIntent(R.id.widget_next, broadcast(context, ACTION_NEXT, 3))
+                // Jeda lewat broadcast (proses pemutar hidup). Putar lewat activity tembus pandang supaya selalu bisa jalan.
+                views.setOnClickPendingIntent(
+                    R.id.widget_play,
+                    if (playing) broadcast(context, ACTION_PAUSE, 2) else playActivity(context)
                 )
-                views.setOnClickPendingIntent(R.id.widget_root, open)
+                val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                if (launch != null) {
+                    val open = PendingIntent.getActivity(
+                        context, 4, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_root, open)
+                }
             }
             return views
         }
