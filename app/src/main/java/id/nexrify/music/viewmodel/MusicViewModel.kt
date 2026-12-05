@@ -25,6 +25,7 @@ import id.nexrify.music.service.PlaybackService
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import java.io.ByteArrayOutputStream
+import id.nexrify.music.data.search.LyricSearchState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -339,6 +340,22 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     val lyricsRepository = id.nexrify.music.data.lyrics.LyricsRepository(getApplication())
+
+    // ---- Lyrics Search Engine ----
+    /** Menghubungkan mesin pencarian lirik ke LyricsRepository (LRCLIB lalu YouTube Music, dengan cache memori + disk). */
+    private val lyricSearchSource = object : id.nexrify.music.data.search.LyricsSource {
+        override fun peek(trackId: String) = lyricsRepository.peekCachedLyrics(trackId)
+        override fun knownWithoutLyrics(trackId: String) = lyricsRepository.isKnownWithoutLyrics(trackId)
+        override suspend fun fetch(track: Track, failed: java.util.concurrent.atomic.AtomicBoolean) =
+            lyricsRepository.getLyrics(
+                trackId = track.id, title = track.title, artist = track.artist,
+                durationSeconds = track.durationSeconds, autoTranslate = false, failureSink = failed
+            )
+    }
+    private val lyricsSearchEngine = id.nexrify.music.data.search.LyricsSearchEngine(lyricSearchSource)
+    private val _lyricSearch = MutableStateFlow<LyricSearchState>(LyricSearchState.Idle)
+    val lyricSearch = _lyricSearch.asStateFlow()
+    private var lyricSearchJob: Job? = null
 
     private val _currentLyrics = MutableStateFlow<id.nexrify.music.data.lyrics.LyricsData?>(null)
     val currentLyrics = _currentLyrics.asStateFlow()
@@ -1051,12 +1068,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun loadSuggestions(query: String) {
         suggestJob?.cancel()
         searchJob?.cancel()
+        resetLyricSearchFor(query, _searchFilter.value)
         if (query.isBlank()) {
             _suggestions.value = emptyList()
             _searchResults.value = emptyList()
             _searchOthers.value = emptyList()
             _isSearching.value = false
             resultsQuery = ""
+            cancelLyricSearch()
             return
         }
         suggestJob = viewModelScope.launch {
@@ -1068,16 +1087,21 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             _isSearching.value = true
             try {
                 val filter = _searchFilter.value
-                val ranked = if (filter == "All") repository.searchTracksRanked(query)
+                val ranked = if (usesFullSearch(filter)) repository.searchTracksRanked(query)
                 else repository.searchTracksRankedFiltered(query, filter)
                 _searchResults.value = ranked.primary
                 _searchOthers.value = ranked.others
                 // Konteks putar dibuat dari kata kunci yang benar benar menghasilkan daftar ini, termasuk pencarian saat mengetik.
                 resultsQuery = query.trim()
+                // Saat mengetik, pencarian lirik baru jalan untuk kueri berbentuk potongan lirik (3 kata+), setelah jeda tambahan.
+                if (usesLyricSearch(filter) && (filter == "Lyrics" || id.nexrify.music.data.search.LyricsMatcher.looksLikeLyricQuery(query))) {
+                    startLyricSearch(query, ranked.primary + ranked.others, delayMs = 500)
+                } else cancelLyricSearch()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("NexrifyVM", "Pencarian langsung gagal", e)
+                cancelLyricSearch()
             } finally {
                 _isSearching.value = false
             }
@@ -1101,6 +1125,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearSearchResults() {
         searchJob?.cancel()
+        cancelLyricSearch()
         _isSearching.value = false
         _suggestions.value = emptyList()
         _searchResults.value = emptyList()
@@ -1122,24 +1147,29 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun search(query: String, forceRefresh: Boolean = false) {
         searchJob?.cancel()
+        resetLyricSearchFor(query, _searchFilter.value)
         _suggestions.value = emptyList()
         if (query.isBlank()) {
             _searchResults.value = emptyList()
             _searchOthers.value = emptyList()
             _isSearching.value = false
             resultsQuery = ""
+            cancelLyricSearch()
             return
         }
         searchJob = viewModelScope.launch {
             _isSearching.value = true
             try {
                 val filter = _searchFilter.value
-                val ranked = if (filter == "All") repository.searchTracksRanked(query, forceRefresh)
+                val ranked = if (usesFullSearch(filter)) repository.searchTracksRanked(query, forceRefresh)
                 else repository.searchTracksRankedFiltered(query, filter)
                 val results = ranked.primary
                 _searchResults.value = results
                 _searchOthers.value = ranked.others
                 resultsQuery = query.trim()
+                // Pencarian yang dikirim pengguna (enter / pilih saran): lirik ikut dicari untuk tab Semua dan Lirik.
+                if (usesLyricSearch(filter)) startLyricSearch(query, results + ranked.others, delayMs = 0)
+                else cancelLyricSearch()
 
                 // Pre-warm audio URLs for top 2 search results in background
                 launch(Dispatchers.IO) {
@@ -1152,6 +1182,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 throw e
             } catch (e: Exception) {
                 Log.e("NexrifyVM", "Pencarian gagal", e)
+                cancelLyricSearch()
                 _searchResults.value = emptyList()
                 _searchOthers.value = emptyList()
             } finally {
@@ -1160,6 +1191,100 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    // ---- Lyrics Search: orkestrasi di ViewModel ----
+
+    /** Tab All, Artists, dan Lyrics memakai pencarian penuh (Lagu + Video); Songs dan Videos memakai filter YouTube Music. */
+    private fun usesFullSearch(filter: String) = filter == "All" || filter == "Artists" || filter == "Lyrics"
+
+    /** Pencarian lirik hanya untuk tab Semua dan Lirik. */
+    private fun usesLyricSearch(filter: String) = filter == "All" || filter == "Lyrics"
+
+    private fun cancelLyricSearch() {
+        lyricSearchJob?.cancel()
+        _lyricSearch.value = LyricSearchState.Idle
+    }
+
+    /**
+     * Kueri berubah: hasil lirik lama tidak boleh tampil untuk kueri baru. Batalkan pekerjaan lama, lalu tandai "memuat"
+     * kalau pencarian lirik akan segera jalan untuk kueri ini (tab Lirik, atau tab Semua dengan kueri berbentuk lirik).
+     */
+    private fun resetLyricSearchFor(query: String, filter: String) {
+        lyricSearchJob?.cancel()
+        val q = query.trim()
+        val willRun = usesLyricSearch(filter) && q.length >= 2 &&
+            (filter == "Lyrics" || id.nexrify.music.data.search.LyricsMatcher.looksLikeLyricQuery(q))
+        _lyricSearch.value = if (willRun) LyricSearchState.Loading(q) else LyricSearchState.Idle
+    }
+
+    /** Lagu koleksi pengguna (favorit, unduhan, playlist). Hanya diperiksa lewat cache lirik lokal, tanpa jaringan. */
+    private fun libraryTracksForLyricSearch(): List<Track> =
+        (_favorites.value + offline.offlineTracks.value.map { it.track } + playlists.value.flatMap { it.tracks })
+            .distinctBy { it.id }.take(400)
+
+    /**
+     * Jalankan pencarian lirik untuk [query]. [base] = hasil pencarian online yang sudah ada (dipakai sebagai kandidat).
+     * Untuk kueri berbentuk lirik, kandidat tambahan dicari dengan kata "lyrics" supaya lagu yang cocok lebih mudah muncul.
+     * Tanpa internet: hanya memakai lirik tersimpan di perangkat, dan jujur memberi tahu kalau tidak ada.
+     */
+    private fun startLyricSearch(query: String, base: List<Track>, delayMs: Long) {
+        lyricSearchJob?.cancel()
+        val q = query.trim()
+        if (q.length < 2) { _lyricSearch.value = LyricSearchState.Idle; return }
+        _lyricSearch.value = LyricSearchState.Loading(q)
+        lyricSearchJob = viewModelScope.launch {
+            try {
+                if (delayMs > 0) delay(delayMs)
+                if (!network.isOnline()) {
+                    val out = withContext(Dispatchers.IO) { lyricsSearchEngine.search(q, emptyList(), libraryTracksForLyricSearch()) }
+                    _lyricSearch.value = if (out.lyricHits.isNotEmpty()) LyricSearchState.Success(out, offline = true) else LyricSearchState.Offline(q)
+                    return@launch
+                }
+                val candidates = ArrayList<Track>(base)
+                if (id.nexrify.music.data.search.LyricsMatcher.looksLikeLyricQuery(q)) {
+                    val extra = runCatching { repository.searchTracksRanked("$q lyrics") }.getOrNull()
+                    if (extra != null) candidates += extra.primary + extra.others
+                }
+                val out = withContext(Dispatchers.IO) { lyricsSearchEngine.search(q, candidates, libraryTracksForLyricSearch()) }
+                _lyricSearch.value = LyricSearchState.Success(out)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("NexrifyVM", "Pencarian lirik gagal", e)
+                _lyricSearch.value = if (!network.isOnline()) LyricSearchState.Offline(q) else LyricSearchState.Error(q, e.message.orEmpty())
+            }
+        }
+    }
+
+    /** Ulangi pencarian lirik dengan kueri yang sama (tombol Coba lagi). */
+    fun retryLyricSearch() {
+        val q = resultsQuery.ifBlank { return }
+        startLyricSearch(q, _searchResults.value + _searchOthers.value, delayMs = 0)
+    }
+
+    /** Paginasi: periksa lirik kandidat berikutnya yang belum diperiksa. */
+    fun loadMoreLyricResults() {
+        val cur = _lyricSearch.value as? LyricSearchState.Success ?: return
+        if (cur.loadingMore || cur.outcome.pending.isEmpty() || !network.isOnline()) return
+        _lyricSearch.value = cur.copy(loadingMore = true)
+        lyricSearchJob = viewModelScope.launch {
+            try {
+                val more = withContext(Dispatchers.IO) { lyricsSearchEngine.loadMore(cur.outcome) }
+                _lyricSearch.value = LyricSearchState.Success(more)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("NexrifyVM", "Muat lebih banyak lirik gagal", e)
+                _lyricSearch.value = cur.copy(loadingMore = false)
+            }
+        }
+    }
+
+    /**
+     * Putar lagu yang dipilih dari hasil pencarian lirik. Persis lagu yang diketuk, tanpa konteks genre/mood
+     * (kata di lirik seperti "love" atau "sad" bukan permintaan genre) dan tanpa mengganti dengan versi lain.
+     */
+    fun playLyricResult(track: Track) = playTrackFromSearch(track)
 
     /** Putar satu lagu tanpa konteks pencarian (dari Beranda, DM, dll). Konteks lama dihapus: sesi baru. */
     fun playTrackFromSearch(track: Track) {
