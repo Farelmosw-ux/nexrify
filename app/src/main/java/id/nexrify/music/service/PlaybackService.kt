@@ -382,7 +382,25 @@ class PlaybackService : MediaSessionService() {
         capsule = id.nexrify.music.capsule.MusicCapsuleController(this, forwardingPlayer).also { it.start() }
     }
 
+    /** Bilah progres widget: perbarui tiap detik hanya saat lagu diputar dan layar menyala. */
+    private val widgetTicker = object : Runnable {
+        override fun run() {
+            val p = playerRef ?: return
+            try {
+                val pm = getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+                if (pm == null || pm.isInteractive) {
+                    NexrifyWidgetProvider.updateProgress(this@PlaybackService, p.currentPosition, p.duration.coerceAtLeast(0L))
+                }
+            } catch (_: Throwable) {
+            }
+            if (p.isPlaying) mainHandler.postDelayed(this, 1000L)
+        }
+    }
+
     private fun updateHomeWidget(player: ExoPlayer) {
+        NexrifyWidgetProvider.updateProgress(this, player.currentPosition, player.duration.let { if (it < 0) 0L else it })
+        mainHandler.removeCallbacks(widgetTicker)
+        if (player.isPlaying) mainHandler.postDelayed(widgetTicker, 1000L)
         val metadata = player.mediaMetadata
         val title = metadata.title?.toString().orEmpty()
         val artist = metadata.artist?.toString().orEmpty()
@@ -496,6 +514,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         alive = false
+        mainHandler.removeCallbacks(widgetTicker)
         playerRef = null
         NexrifyWidgetProvider.save(this, "", "", false)
         NexrifyWidgetProvider.refresh(this)
