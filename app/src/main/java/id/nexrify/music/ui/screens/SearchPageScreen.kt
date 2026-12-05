@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -59,6 +61,11 @@ import id.nexrify.music.ui.components.AddToPlaylistDialog
 import id.nexrify.music.ui.components.NexLoadingFill
 import id.nexrify.music.ui.components.PullToRefreshBox
 import id.nexrify.music.ui.components.TrackItem
+import id.nexrify.music.ui.components.ArtistResultRow
+import id.nexrify.music.ui.components.LyricStatePanel
+import id.nexrify.music.ui.components.NexNotifier
+import id.nexrify.music.ui.components.lyricSearchItems
+import id.nexrify.music.data.search.LyricsMatcher
 import id.nexrify.music.ui.icons.NexIcons
 import id.nexrify.music.ui.theme.NexrifyAppTheme
 import id.nexrify.music.ui.theme.Typography
@@ -112,6 +119,21 @@ fun SearchPageScreen(
     val favoriteIds by remember(favorites) { derivedStateOf { favorites.mapTo(HashSet()) { it.id } } }
 
     val searchFilter by viewModel.searchFilter.collectAsState()
+    val lyricState by viewModel.lyricSearch.collectAsState()
+    // Id lagu yang sudah tampil di bagian "Cocok di lirik" (tab Semua) supaya tidak muncul dua kali.
+    val lyricShownIds = remember(lyricState, searchFilter) {
+        if (searchFilter != "All") emptySet<String>()
+        else (lyricState as? id.nexrify.music.data.search.LyricSearchState.Success)?.outcome?.lyricHits?.take(4)?.mapTo(HashSet()) { it.track.id } ?: emptySet()
+    }
+    // Artis dari hasil pencarian: nama artis yang cocok dengan kueri lebih dulu, lalu artis lain dari hasil yang sama.
+    val artistRows = remember(results, otherVersions, submittedQuery, query) {
+        val q = submittedQuery.ifBlank { query }
+        (results + otherVersions).filter { it.artist.isNotBlank() }
+            .groupBy { LyricsMatcher.normalize(it.artist) }
+            .filterKeys { it.isNotEmpty() }
+            .values.map { g -> Triple(g.first().artist.trim(), g.first().thumbnailUrl, g.size) to LyricsMatcher.matchTrack(q, "", g.first().artist, null).score }
+            .sortedByDescending { it.second }
+    }
 
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose { viewModel.resetSearchFilter() }
@@ -200,10 +222,10 @@ fun SearchPageScreen(
         if (query.isNotBlank()) {
             // Filter jenis hasil: kapsul kaca, pilihan aktif menyala dengan aksen.
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf("All" to S.filterAll, "Songs" to S.filterSongs, "Videos" to S.filterVideos).forEach { (key, label) ->
+                listOf("All" to S.filterAll, "Songs" to S.filterSongs, "Artists" to S.filterArtists, "Lyrics" to S.filterLyrics, "Videos" to S.filterVideos).forEach { (key, label) ->
                     val sel = searchFilter == key
                     Box(
                         modifier = Modifier
@@ -236,15 +258,61 @@ fun SearchPageScreen(
                 }
                 if (suggestions.isNotEmpty()) item { Spacer(Modifier.height(8.dp)) }
 
-                if (results.isEmpty()) {
-                    item {
-                        Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
-                            if (isSearching) NexLoadingFill(active = true)
-                            else if (suggestions.isEmpty()) Text(S.noTracks, color = colors.textMuted, style = Typography.bodyLarge)
+                // Pencarian lirik: tab Lirik (halaman penuh) dan bagian "Cocok di lirik" di atas hasil tab Semua.
+                if (searchFilter == "All" || searchFilter == "Lyrics") {
+                    lyricSearchItems(
+                        tab = searchFilter,
+                        state = lyricState,
+                        query = submittedQuery.ifBlank { query.trim() },
+                        currentTrackId = currentTrack?.id,
+                        isLoadingTrack = isLoadingTrack,
+                        onPlay = { t ->
+                            viewModel.rememberSearch(query)
+                            focusManager.clearFocus()
+                            viewModel.playLyricResult(t)
+                        },
+                        onQueue = { t ->
+                            val wasIdle = currentTrack == null
+                            viewModel.addToQueue(t)
+                            if (!wasIdle) NexNotifier.success(S.lyricAddedToQueue)
+                        },
+                        onRetry = { viewModel.retryLyricSearch() },
+                        onLoadMore = { viewModel.loadMoreLyricResults() }
+                    )
+                }
+                if (searchFilter == "Artists") {
+                    if (artistRows.isEmpty()) {
+                        item(key = "artists_empty") {
+                            Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                                if (isSearching) NexLoadingFill(active = true)
+                                else LyricStatePanel(NexIcons.Person, S.filterArtists, S.noTracks)
+                            }
+                        }
+                    } else {
+                        item(key = "artists_title") { SearchSectionTitle(if (artistRows.first().second >= 0.5) S.artistsMatching else S.artistsFromResults) }
+                        items(artistRows.take(15), key = { "ar_" + it.first.first }) { (row, _) ->
+                            ArtistResultRow(name = row.first, thumbnailUrl = row.second, songCount = row.third, onClick = {
+                                // Cari lagu artis ini di tab Lagu: hasil nyata dari sumber yang sama, bukan daftar karangan.
+                                query = row.first
+                                submittedQuery = row.first
+                                focusManager.clearFocus()
+                                viewModel.rememberSearch(row.first)
+                                viewModel.setSearchFilter("Songs", row.first) // memicu pencarian artis ini di tab Lagu
+                            })
                         }
                     }
                 }
-                items(results, key = { it.id }, contentType = { "track" }) { track ->
+                val showSongList = searchFilter != "Lyrics" && searchFilter != "Artists"
+                val songList = if (searchFilter == "All" && lyricShownIds.isNotEmpty()) results.filter { it.id !in lyricShownIds } else results
+                if (showSongList && songList.isEmpty()) {
+                    item {
+                        Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                            if (isSearching) NexLoadingFill(active = true)
+                            else if (suggestions.isEmpty() && lyricShownIds.isEmpty()) Text(S.noTracks, color = colors.textMuted, style = Typography.bodyLarge)
+                        }
+                    }
+                }
+                if (showSongList) items(songList, key = { it.id }, contentType = { "track" }) { track ->
                     TrackItem(
                         track = track.copy(isFavorite = track.id in favoriteIds),
                         isPlaying = currentTrack?.id == track.id,
@@ -258,7 +326,7 @@ fun SearchPageScreen(
                         onMoreClick = { trackForPlaylist = track }
                     )
                 }
-                if (otherVersions.isNotEmpty()) {
+                if (showSongList && otherVersions.isNotEmpty()) {
                     item(key = "others_toggle") {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).nexGlass(RoundedCornerShape(16.dp), GlassLevel.Thin)
