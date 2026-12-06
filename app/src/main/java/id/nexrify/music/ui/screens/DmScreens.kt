@@ -2,6 +2,8 @@ package id.nexrify.music.ui.screens
 
 import id.nexrify.music.ui.components.NexAlertDialog
 import id.nexrify.music.ui.components.NexModalSheet
+import id.nexrify.music.ui.components.StickerPickerSheet
+import id.nexrify.music.ui.icons.StickerIcon
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -192,6 +194,7 @@ private fun dmPreview(m: DmMessage): String {
         m.onceText -> "🔒 ${s.dmTextOnce}"
         m.voice != null -> "🎤 ${s.dmVoiceLabel}"
         m.call != null -> "📞 ${s.callTitle}"
+        m.image?.sticker != null -> "🏷️ Sticker"
         m.image != null -> "📷 " + m.text.ifBlank { s.dmPhoto }
         m.song != null -> m.song.title
         else -> m.text
@@ -1524,6 +1527,8 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
         }
     }
     var showAttach by remember { mutableStateOf(false) }
+    var showStickers by remember { mutableStateOf(false) }
+    var stickerSheet by remember { mutableStateOf<DmImage?>(null) }
     var sendingImage by remember { mutableStateOf(false) }
     var viewerImage by remember { mutableStateOf<DmImage?>(null) }
     var onceId by remember { mutableStateOf<String?>(null) }
@@ -1909,7 +1914,7 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
                             highlight = highlightSeq == m.seq,
                             translation = translations[m.seq],
                             onHideTranslation = { dms.hideTranslation(m.seq) },
-                            onOpenImage = { viewerImage = it },
+                            onOpenImage = { if (it.sticker != null) stickerSheet = it else viewerImage = it },
                             mineColor = BUBBLE_THEMES.getOrNull(shownPeer?.uid?.let { dms.theme(it) } ?: 0),
                             onQuote = { qs ->
                                 val idx = messages.indexOfFirst { it.seq == qs }
@@ -2028,6 +2033,10 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
                         )
                     }
                     if (editing == null) {
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !sendingImage) { showStickers = true },
+                            contentAlignment = Alignment.Center
+                        ) { Icon(StickerIcon, "Sticker", tint = colors.textSecondary, modifier = Modifier.size(24.dp)) }
                         Box(
                             Modifier.size(40.dp).clip(CircleShape).clickable(enabled = !sendingImage) { showAttach = true },
                             contentAlignment = Alignment.Center
@@ -2175,6 +2184,20 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
         )
     }
 
+    if (showStickers) StickerPickerSheet(onDismiss = { showStickers = false }, onPick = { st, file ->
+        showStickers = false
+        val rt = replyTo
+        scope.launch {
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() }
+            if (bytes == null) { NexNotifier.warning(currentStrings().dmPhotoFail, currentStrings().dmTitle); return@launch }
+            val err = dms.sendSticker(bytes, st.name, st.pack, rt)
+            if (err == null) {
+                replyTo = null
+                id.nexrify.music.data.sticker.StickerStore.get(context).markUsed(st.id)
+            } else NexNotifier.warning(dmErrText(err), currentStrings().dmTitle)
+        }
+    })
+    stickerSheet?.let { im -> DmStickerSheet(im, dms) { stickerSheet = null } }
     if (showAttach) {
         val currentSong = viewModel.currentTrack.value
         NexModalSheet(
@@ -2858,7 +2881,7 @@ private fun DmBubble(
     ) {
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start, modifier = Modifier.widthIn(max = 300.dp)) {
             Column(
-                Modifier.clip(shape).background(bg)
+                Modifier.clip(shape).background(if (m.image?.sticker != null && !m.deleted && m.text.isBlank() && m.reply == null) Color.Transparent else bg)
                     .combinedClickable(
                         onClick = { if (m.status == SendStatus.FAILED) onRetry() },
                         onLongClick = onLong
@@ -2885,7 +2908,8 @@ private fun DmBubble(
                     if (m.onceText) DmOnceTextCard(m.onceViewed, mine, fg, sub) { onOpenOnceText(m) }
                     m.voice?.let { v -> VoiceBubble(v, mine) }
                     m.image?.let { im ->
-                        if (im.once) DmOnceCard(im, mine, fg, sub) { onOpenOnce(m) }
+                        if (im.sticker != null) DmStickerView(im, loadImage, { onOpenImage(im) }, onLong)
+                        else if (im.once) DmOnceCard(im, mine, fg, sub) { onOpenOnce(m) }
                         else DmImageView(im, loadImage, { onOpenImage(im) }, onLong, if (m.text.isNotBlank()) 6.dp else 0.dp)
                     }
                     m.song?.let { s ->
