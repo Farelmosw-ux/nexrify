@@ -37,7 +37,10 @@ data class ChatMessage(
 data class DmCall(val status: String, val dur: Long)
 
 /** Foto di chat pribadi. [w] dan [h] dipakai untuk rasio gelembung sebelum gambar selesai diunduh. */
-data class DmImage(val id: String, val w: Int, val h: Int, val once: Boolean = false, val viewed: Boolean = false)
+/** Info sticker yang dikirim lewat chat. Pembuat dicatat server dan tidak berubah saat sticker diteruskan. */
+data class DmSticker(val name: String, val authorId: String, val authorName: String, val authorUsername: String, val pack: String, val createdAt: Long)
+
+data class DmImage(val id: String, val w: Int, val h: Int, val once: Boolean = false, val viewed: Boolean = false, val sticker: DmSticker? = null)
 
 /** Kartu pratinjau tautan (YouTube, Spotify, TikTok, SoundCloud). */
 data class LinkPreview(val site: String, val title: String, val author: String, val thumb: String, val url: String)
