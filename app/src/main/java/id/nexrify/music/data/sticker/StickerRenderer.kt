@@ -25,9 +25,8 @@ data class StickerEdit(
 )
 
 /**
- * Menggambar sticker 512x512 (format resmi sticker WhatsApp-style) dari foto + pengaturan.
- * Watermark resmi "Nexrify" SELALU digambar di sini, di sudut kanan bawah dengan ukuran sebanding
- * sisi bingkai, sehingga preview dan berkas yang disimpan identik.
+ * Menggambar sticker 512x512 dari foto + pengaturan. Watermark resmi "Nexrify" TIDAK ditempel di gambar:
+ * ia tampil sebagai "Made With • Nexrify" di sheet info sticker (bersama author), dan tercatat di server.
  */
 object StickerRenderer {
     const val SIZE = 512
@@ -35,7 +34,7 @@ object StickerRenderer {
     /** Batas ukuran berkas sticker yang dibuat aplikasi. */
     const val MAX_BYTES = 400 * 1024
 
-    fun render(src: Bitmap, e: StickerEdit, size: Int = SIZE, drawWatermark: Boolean = true): Bitmap {
+    fun render(src: Bitmap, e: StickerEdit, size: Int = SIZE, drawWatermark: Boolean = false): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         val fit = min(size.toFloat() / src.width, size.toFloat() / src.height) * e.zoom.coerceIn(0.3f, 5f)
