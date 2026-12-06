@@ -432,10 +432,8 @@ private fun AuthorBlock(s: Sticker, fmt: DateFormat, onProfile: () -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StickerDetailDialog(sticker: Sticker, store: StickerStore, lib: StickerLibrary, packs: List<StickerPack>, fmt: DateFormat, onDismiss: () -> Unit) {
-    val colors = NexrifyAppTheme.colors
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val me = AccountManager.getInstance().user.value
@@ -446,48 +444,40 @@ private fun StickerDetailDialog(sticker: Sticker, store: StickerStore, lib: Stic
     var showProfile by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Float?>(null) }
     var showReport by remember { mutableStateOf(false) }
+    val fav = sticker.id in lib.favorites
+    val fromServer = sticker.remoteId.isNotBlank() && !sticker.remoteId.startsWith("dm:")
 
-    NexDialogCard(icon = NexIcons.ImageFrame, title = "Sticker", onDismiss = onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(20.dp)).background(colors.card), contentAlignment = Alignment.Center) {
-                AsyncImage(file, null, Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
-            }
-            Spacer(Modifier.height(12.dp))
-            AuthorBlock(sticker, fmt) { showProfile = true }
-            Spacer(Modifier.height(14.dp))
-            progress?.let {
-                LinearProgressIndicator(progress = it, modifier = Modifier.fillMaxWidth(), color = colors.accent)
-                Text("${(it * 100).toInt()}%", color = colors.textMuted, style = Typography.bodyMedium)
-                Spacer(Modifier.height(10.dp))
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(if (sticker.id in lib.favorites) tx("Hapus favorit", "Unfavorite") else "Favorites", sticker.id in lib.favorites) {
-                    scope.launch { store.toggleFavorite(sticker.id) }
-                }
-                if (isMine || packs.isNotEmpty()) Chip(tx("Tambah ke pack", "Add to pack"), false) { showPacks = true }
-                Chip(tx("Bagikan", "Share"), false) { file?.let { shareSticker(ctx, it); scope.launch { store.markUsed(sticker.id) } } }
-                if (isMine && sticker.remoteId.isBlank()) Chip(tx("Publikasikan", "Publish"), false) {
-                    if (progress != null || file == null) return@Chip
-                    val token = AccountManager.getInstance().token()
-                    if (token.isNullOrBlank()) { NexNotifier.warning(errText("auth")); return@Chip }
-                    progress = 0f
-                    scope.launch {
-                        try {
-                            val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-                            val r = StickerApi.publish(token, sticker, bytes, file.extension) { p -> progress = p }
-                            store.markPublished(sticker.id, r.sticker.remoteId)
-                            NexNotifier.success(tx("Sticker dipublikasikan ke komunitas", "Sticker published to the community"))
-                        } catch (e: CancellationException) { throw e }
-                        catch (e: StickerError) { NexNotifier.warning(errText(e.code)) }
-                        catch (e: Throwable) { NexNotifier.warning(errText("server")) }
-                        finally { progress = null }
-                    }
-                }
-                if (!isMine && sticker.remoteId.isNotBlank()) Chip(tx("Laporkan", "Report"), false) { showReport = true }
-                Chip(if (isMine) tx("Hapus", "Delete") else tx("Lepas dari simpanan", "Remove"), false) { confirmDelete = true }
-            }
+    val actions = mutableListOf<StickerAction>()
+    actions += StickerAction(NexIcons.Favorite, if (fav) tx("Hapus dari Favorit", "Remove from Favorites") else tx("Tambah ke Favorit", "Add to Favorites")) {
+        scope.launch { store.toggleFavorite(sticker.id) }
+    }
+    if (isMine || packs.isNotEmpty()) actions += StickerAction(NexIcons.Group, tx("Tambah ke paket sticker", "Add to sticker pack")) { showPacks = true }
+    actions += StickerAction(NexIcons.Share, tx("Bagikan", "Share")) { file?.let { shareSticker(ctx, it); scope.launch { store.markUsed(sticker.id) } } }
+    if (isMine && sticker.remoteId.isBlank()) actions += StickerAction(NexIcons.Send, tx("Publikasikan ke komunitas", "Publish to community")) {
+        if (progress != null || file == null) return@StickerAction
+        val token = AccountManager.getInstance().token()
+        if (token.isNullOrBlank()) { NexNotifier.warning(errText("auth")); return@StickerAction }
+        progress = 0f
+        scope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { file.readBytes() }
+                val r = StickerApi.publish(token, sticker, bytes, file.extension) { p -> progress = p }
+                store.markPublished(sticker.id, r.sticker.remoteId)
+                NexNotifier.success(tx("Sticker dipublikasikan ke komunitas", "Sticker published to the community"))
+            } catch (e: CancellationException) { throw e }
+            catch (e: StickerError) { NexNotifier.warning(errText(e.code)) }
+            catch (e: Throwable) { NexNotifier.warning(errText("server")) }
+            finally { progress = null }
         }
     }
+    if (!isMine && fromServer) actions += StickerAction(NexIcons.Flag, tx("Laporkan", "Report")) { showReport = true }
+    actions += StickerAction(NexIcons.Trash, if (isMine) tx("Hapus sticker", "Delete sticker") else tx("Lepas dari simpanan", "Remove from saved"), danger = true) { confirmDelete = true }
+
+    StickerInfoSheet(
+        model = file, name = sticker.name, authorName = sticker.authorName, authorUsername = sticker.authorUsername,
+        pack = sticker.pack, createdAt = sticker.createdAt, actions = actions, progress = progress,
+        onProfile = { showProfile = true }, onDismiss = onDismiss
+    )
     if (showPacks) PackPickerDialog(packs, sticker, store, onDismiss = { showPacks = false })
     if (showProfile) ChatProfileSheet(
         username = sticker.authorUsername, isMe = sticker.authorId == me?.id, isMuted = false,
@@ -514,7 +504,7 @@ private fun StickerDetailDialog(sticker: Sticker, store: StickerStore, lib: Stic
 }
 
 @Composable
-private fun PackPickerDialog(packs: List<StickerPack>, sticker: Sticker, store: StickerStore, onDismiss: () -> Unit) {
+internal fun PackPickerDialog(packs: List<StickerPack>, sticker: Sticker, store: StickerStore, onDismiss: () -> Unit) {
     val colors = NexrifyAppTheme.colors
     val scope = rememberCoroutineScope()
     NexDialogCard(icon = NexIcons.Group, title = tx("Tambah ke pack", "Add to pack"), onDismiss = onDismiss) {
@@ -545,7 +535,6 @@ private fun ReportDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RemoteDetailDialog(r: RemoteSticker, store: StickerStore, fmt: DateFormat, onDismiss: () -> Unit, onSaved: (Sticker) -> Unit) {
     val colors = NexrifyAppTheme.colors
@@ -574,21 +563,15 @@ private fun RemoteDetailDialog(r: RemoteSticker, store: StickerStore, fmt: DateF
         }
     }
 
-    NexDialogCard(icon = NexIcons.ImageFrame, title = "Sticker", onDismiss = onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Box(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(20.dp)).background(colors.card), contentAlignment = Alignment.Center) {
-                AsyncImage(r.url, null, Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
-            }
-            Spacer(Modifier.height(12.dp))
-            AuthorBlock(r.sticker, fmt) { showProfile = true }
-            Spacer(Modifier.height(14.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(if (busy) "..." else tx("Simpan", "Save"), false) { save(false) }
-                Chip("Favorites", false) { save(true) }
-                if (r.sticker.authorId != me?.id) Chip(tx("Laporkan", "Report"), false) { showReport = true }
-            }
-        }
-    }
+    val remoteActions = mutableListOf<StickerAction>()
+    remoteActions += StickerAction(NexIcons.Download, if (busy) "..." else tx("Simpan sticker", "Save sticker")) { save(false) }
+    remoteActions += StickerAction(NexIcons.Favorite, tx("Tambah ke Favorit", "Add to Favorites")) { save(true) }
+    if (r.sticker.authorId != me?.id) remoteActions += StickerAction(NexIcons.Flag, tx("Laporkan", "Report")) { showReport = true }
+    StickerInfoSheet(
+        model = r.url, name = r.sticker.name, authorName = r.sticker.authorName, authorUsername = r.sticker.authorUsername,
+        pack = r.sticker.pack, createdAt = r.sticker.createdAt, actions = remoteActions,
+        onProfile = { showProfile = true }, onDismiss = onDismiss
+    )
     if (showProfile) ChatProfileSheet(
         username = r.sticker.authorUsername, isMe = r.sticker.authorId == me?.id, isMuted = false,
         onMention = {}, onToggleMute = {}, onDismiss = { showProfile = false }, showActions = false, showMention = false
@@ -706,7 +689,7 @@ private fun StickerCreator(store: StickerStore, packs: List<StickerPack>, onClos
                 }
                 if (cutting) CircularProgressIndicator(color = colors.textPrimary, strokeWidth = 2.dp, modifier = Modifier.size(30.dp))
             }
-            Text(tx("Seret untuk menggeser, cubit untuk mengubah ukuran. Watermark \"Nexrify\" ikut tersimpan di pojok kanan bawah.", "Drag to move, pinch to resize. The \"Nexrify\" watermark is saved at the bottom-right."), color = colors.textMuted, style = Typography.bodyMedium)
+            Text(tx("Seret untuk menggeser, cubit untuk mengubah ukuran. Tekan sticker nanti untuk melihat info \"Made With • Nexrify\" dan author.", "Drag to move, pinch to resize. Tap a sticker later to see \"Made With • Nexrify\" and its author."), color = colors.textMuted, style = Typography.bodyMedium)
 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(if (original == null) tx("Pilih foto", "Pick photo") else tx("Ganti foto", "Change photo"), false) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
