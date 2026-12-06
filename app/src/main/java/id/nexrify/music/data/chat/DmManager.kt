@@ -475,6 +475,48 @@ class DmManager private constructor(private val context: Context) {
         }
     }
 
+    /** Berkas sticker/foto yang sudah diunduh dari server (untuk disimpan ke pustaka sticker). */
+    suspend fun imageFile(id: String): java.io.File? {
+        val uid = openUid ?: return null
+        return try {
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val file = java.io.File(java.io.File(context.cacheDir, "dmimg"), "$id.jpg")
+                if (!file.exists() || file.length() < 100L) {
+                    val t = token() ?: return@withContext null
+                    ChatApi.downloadDmImage(t, id, uid, file)
+                }
+                file
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    /** Kirim sticker (PNG/WebP 512x512). Pembuat dicatat server, bukan dari kiriman ini. */
+    suspend fun sendSticker(bytes: ByteArray, name: String, pack: String, replyTo: DmMessage?): String? {
+        val uid = openUid ?: return "network"
+        val t = token() ?: return "auth"
+        return try {
+            val b64 = kotlinx.coroutines.withContext(Dispatchers.IO) { android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) }
+            val body = JSONObject().put("action", "dm_send_image").put("to", uid).put("image", b64).put("w", 512).put("h", 512)
+                .put("sticker", true).put("name", name).put("pack", pack)
+            if (replyTo != null && replyTo.seq > 0) body.put("replyTo", replyTo.seq)
+            val r = ChatApi.post(t, body)
+            val m = ChatApi.parseDm(r.getJSONObject("message"))
+            server.update { it + (m.seq to m) }
+            wake.trySend(Unit)
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AccountError) {
+            e.code
+        } catch (e: Throwable) {
+            "network"
+        }
+    }
+
     suspend fun translate(seq: Long, lang: String): String? {
         val uid = openUid ?: return "network"
         val t = token() ?: return "auth"
