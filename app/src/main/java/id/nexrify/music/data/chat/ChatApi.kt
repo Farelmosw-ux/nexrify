@@ -310,7 +310,10 @@ object ChatApi {
             },
             forwarded = o.optBoolean("forwarded"), expires = o.optLong("expires"),
             voice = o.optJSONObject("voice")?.let { v -> ChatVoice(v.optString("id"), v.optLong("durMs"), v.optString("wave")) },
-            image = o.optJSONObject("image")?.let { v -> DmImage(v.optString("id"), v.optInt("w", 1), v.optInt("h", 1), v.optBoolean("once"), v.optBoolean("viewed")) },
+            image = o.optJSONObject("image")?.let { v ->
+                DmImage(v.optString("id"), v.optInt("w", 1), v.optInt("h", 1), v.optBoolean("once"), v.optBoolean("viewed"),
+                    o.optJSONObject("sticker")?.let { st -> DmSticker(st.optString("name"), st.optString("authorId"), st.optString("authorName"), st.optString("authorUsername"), st.optString("pack"), st.optLong("createdAt")) })
+            },
             call = o.optJSONObject("call")?.let { v -> DmCall(v.optString("status"), v.optLong("dur")) },
             onceText = o.optBoolean("onceText"), onceViewed = o.optBoolean("onceViewed")
         )
