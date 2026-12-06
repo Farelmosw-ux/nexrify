@@ -14,3 +14,10 @@ Auth: header `Authorization: Bearer <token>` (sama seperti /api/user). Respons s
   Validasi: PNG/WebP saja (cek magic bytes), maks 512 KB, 512x512, rate limit per akun, simpan ke object storage (bukan DB), buat thumbnail.
 - `DELETE /api/stickers/<id>` hanya pemilik; `POST /api/stickers/report {id,reason}` -> antrean moderasi.
 - Popular/New/Trending dihitung server (saves, waktu, kenaikan saves).
+
+## Update v39: sticker di DM (sudah ada di backend panel-nexrify v20)
+`POST /api/chat {action:"dm_send_image", sticker:true, image:<base64 PNG/WebP>, w, h, name, pack}`.
+Server memvalidasi magic bytes + ukuran, lalu mencatat pembuat per isi berkas (SHA-256, key `nx:stk:<hash>`):
+pengirim pertama = author, pengiriman ulang selalu membawa author asli dari catatan server. Pesan membawa
+`sticker:{name,authorId,authorName,authorUsername,pack,createdAt}`. Gambar diambil lewat `?dmimg=<id>&with=<uid>`
+dengan Content-Type sesuai (png/webp). Watermark resmi tampil sebagai "Made With • Nexrify" di sheet info, tidak ditempel di gambar.
