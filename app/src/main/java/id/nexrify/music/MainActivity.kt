@@ -12,6 +12,7 @@ import id.nexrify.music.data.account.AccountManager
 
 import id.nexrify.music.ui.screens.MailboxScreen
 import id.nexrify.music.ui.screens.StickerStudioScreen
+import id.nexrify.music.ui.components.LAUNCH_MIN_MS
 import id.nexrify.music.ui.screens.NotificationScreen
 import id.nexrify.music.data.chat.ChatNav
 
@@ -390,9 +391,12 @@ class MainActivity : ComponentActivity() {
 
             var showLaunch by remember { mutableStateOf(true) }
             val loadProgress = rememberEstimatedProgress(active = !initialLoadDone)
+            val launchStart = remember { System.currentTimeMillis() }
             LaunchedEffect(initialLoadDone) {
                 if (initialLoadDone) {
-                    delay(520) // beri waktu progress mencapai 100% sebelum layar loading hilang
+                    // Biarkan animasi pembuka selesai (teks diketik pelan, jeda, garis loading terisi) sebelum layar hilang.
+                    val elapsed = System.currentTimeMillis() - launchStart
+                    delay(maxOf(1300L, LAUNCH_MIN_MS - elapsed))
                     showLaunch = false
                 }
             }
