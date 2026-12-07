@@ -330,8 +330,8 @@ fun NexGlassButton(
 }
 
 /**
- * Menu titik tiga tanpa Surface bawaan Material (yang bikin kotak abu dan bayangan di belakang kartu kaca).
- * Dipasang di dalam Box anchor, muncul di bawah ikon, rata kanan.
+ * Menu titik tiga bergaya kaca. Animasi buka: mengembang dari pojok kanan atas (tempat tombol) dengan sedikit memantul.
+ * Animasi tutup: mengecil kembali ke pojok yang sama sambil memudar, lalu baru dilepas.
  */
 @Composable
 fun NexTransparentDropdownMenu(
@@ -339,23 +339,26 @@ fun NexTransparentDropdownMenu(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (!expanded) return
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            show = true
+            progress.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 520f))
+        } else if (show) {
+            progress.animateTo(0f, androidx.compose.animation.core.tween(150, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+            show = false
+        }
+    }
+    if (!show) return
     val density = LocalDensity.current
     val offset = with(density) { IntOffset(0, 44.dp.roundToPx()) }
     Popup(
         alignment = Alignment.TopEnd,
         offset = offset,
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = { if (expanded) onDismissRequest() },
         properties = PopupProperties(focusable = true)
     ) {
-        // Animasi buka: menu mengembang dari pojok kanan atas (tempat tombol titik tiga) dengan sedikit memantul.
-        val progress = remember { androidx.compose.animation.core.Animatable(0f) }
-        LaunchedEffect(Unit) {
-            progress.animateTo(
-                1f,
-                androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 520f)
-            )
-        }
         Column(
             modifier = Modifier.graphicsLayer {
                 val p = progress.value
