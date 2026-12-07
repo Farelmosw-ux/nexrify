@@ -774,7 +774,7 @@ class Strings(val english: Boolean) {
     }
 
     // ===== Global Chat =====
-    val chatTitle get() = t("Global Chat", "Global Chat")
+    val chatTitle get() = t("Obrolan Umum", "Global Chat")
     val chatSubtitle get() = t("Ruang obrolan semua pengguna Nexrify", "Chat room for all Nexrify users")
     val chatConnecting get() = t("Menyambungkan…", "Connecting…")
     val chatOffline get() = t("Tidak terhubung. Mencoba lagi…", "Not connected. Retrying…")
@@ -859,14 +859,14 @@ class Strings(val english: Boolean) {
     val chatNotifReactionSub get() = t("Saat pesanmu diberi reaksi emoji", "When your message gets an emoji reaction")
     val chatNotifAnnounce get() = t("Pengumuman resmi", "Official announcements")
     val chatNotifAnnounceSub get() = t("Pengumuman dari tim Nexrify", "Announcements from the Nexrify team")
-    val chatNotifLimitNote get() = t("Saat Global Chat sedang dibuka, notifikasi HP tidak dikirim supaya tidak spam. Maksimal satu notifikasi per jenis tiap beberapa menit.", "While Global Chat is open, phone notifications are not sent to avoid spam. At most one notification per type every few minutes.")
+    val chatNotifLimitNote get() = t("Saat Obrolan Umum sedang dibuka, notifikasi HP tidak dikirim supaya tidak spam. Maksimal satu notifikasi per jenis tiap beberapa menit.", "While Global Chat is open, phone notifications are not sent to avoid spam. At most one notification per type every few minutes.")
     val chatMutedUsers get() = t("Pengguna yang di-mute", "Muted users")
     val chatNoMuted get() = t("Belum ada pengguna yang di-mute", "No muted users yet")
     fun chatMuted(name: String) = t("$name di-mute. Pesannya disembunyikan.", "$name muted. Their messages are hidden.")
     fun chatUnmuted(name: String) = t("Mute $name dibuka", "$name unmuted")
-    val chatNotifChannelMention get() = t("Mention Global Chat", "Global Chat mentions")
-    val chatNotifChannelReply get() = t("Balasan Global Chat", "Global Chat replies")
-    val chatNotifChannelReaction get() = t("Reaksi Global Chat", "Global Chat reactions")
+    val chatNotifChannelMention get() = t("Mention Obrolan Umum", "Global Chat mentions")
+    val chatNotifChannelReply get() = t("Balasan Obrolan Umum", "Global Chat replies")
+    val chatNotifChannelReaction get() = t("Reaksi Obrolan Umum", "Global Chat reactions")
     val chatNotifChannelAnnounce get() = t("Pengumuman Nexrify", "Nexrify announcements")
     fun chatNotifMentionTitle(from: String) = t("$from menyebutmu", "$from mentioned you")
     fun chatNotifReplyTitle(from: String) = t("$from membalas pesanmu", "$from replied to you")
@@ -896,7 +896,7 @@ class Strings(val english: Boolean) {
     val chatProfileSaved get() = t("Profil diperbarui", "Profile updated")
     val chatMention get() = t("Sebut", "Mention")
     val chatMe get() = t("kamu", "you")
-    val chatBannedMsg get() = t("Kamu dibatasi mengirim pesan di Global Chat", "You are restricted from sending messages in Global Chat")
+    val chatBannedMsg get() = t("Kamu dibatasi mengirim pesan di Obrolan Umum", "You are restricted from sending messages in Global Chat")
     val chatSlowDown get() = t("Terlalu cepat, tunggu sebentar", "Too fast, please wait a moment")
     val chatDuplicate get() = t("Pesan yang sama baru saja dikirim", "That same message was just sent")
     val chatEditExpired get() = t("Pesan hanya bisa diedit dalam 1 jam", "Messages can only be edited within 1 hour")
@@ -931,7 +931,7 @@ class Strings(val english: Boolean) {
     val chatPhotoInvalid get() = t("Foto tidak bisa dipakai", "That photo can't be used")
     val chatOnlineStatus get() = t("Status", "Status")
     fun chatNotifMore(n: Int) = t("dan $n lainnya", "and $n more")
-    val chatOpenChat get() = t("Buka Global Chat", "Open Global Chat")
+    val chatOpenChat get() = t("Buka Obrolan Umum", "Open Global Chat")
 
     // ===== Pesan langsung (DM) =====
     val dmTitle get() = t("Pesan", "Messages")
