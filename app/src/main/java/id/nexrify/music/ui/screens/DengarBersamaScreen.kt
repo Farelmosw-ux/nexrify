@@ -124,6 +124,7 @@ fun DengarBersamaScreen(viewModel: MusicViewModel, onBack: () -> Unit) {
     val room by mgr.room.collectAsState()
     val rooms by mgr.rooms.collectAsState()
     val roomsLoaded by mgr.roomsLoaded.collectAsState()
+    val roomsError by mgr.roomsError.collectAsState()
     val scope = rememberCoroutineScope()
 
     var tab by remember { mutableStateOf(0) }
@@ -193,7 +194,7 @@ fun DengarBersamaScreen(viewModel: MusicViewModel, onBack: () -> Unit) {
                         ChatScreen(viewModel = viewModel, highlightSeq = 0L, onBack = { tab = 0 }, embedded = true)
                     } else {
                         RoomsTab(
-                            rooms = rooms, loaded = roomsLoaded, myRoom = room, busy = busy,
+                            rooms = rooms, loaded = roomsLoaded, error = roomsError, onRetry = { scope.launch { runCatching { mgr.loadRooms() } } }, myRoom = room, busy = busy,
                             onOpenMine = { showRoom = true },
                             onCreate = { showCreate = true }, onJoinCode = { showJoin = true },
                             onJoinListing = { l -> if (l.mine) showRoom = true else joinWith(l.joinCode) }
@@ -229,7 +230,7 @@ fun DengarBersamaScreen(viewModel: MusicViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun RoomsTab(
-    rooms: List<MubarListing>, loaded: Boolean, myRoom: MubarRoom?, busy: Boolean,
+    rooms: List<MubarListing>, loaded: Boolean, error: Boolean, onRetry: () -> Unit, myRoom: MubarRoom?, busy: Boolean,
     onOpenMine: () -> Unit, onCreate: () -> Unit, onJoinCode: () -> Unit, onJoinListing: (MubarListing) -> Unit
 ) {
     val colors = NexrifyAppTheme.colors
@@ -259,7 +260,16 @@ private fun RoomsTab(
             Text(tt("Ruang aktif", "Active rooms"), color = colors.textMuted, fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))
         }
-        if (!loaded) item {
+        if (error && rooms.isEmpty()) item {
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    tt("Daftar ruang aktif gagal dimuat. Periksa koneksi, atau server belum mendukung Dengar Bersama versi terbaru.", "Couldn't load active rooms. Check your connection, or the server may not support the latest Listen Together yet."),
+                    color = colors.textMuted, textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(12.dp))
+                NexGlassButton(tt("Coba lagi", "Retry"), onRetry, Modifier.fillMaxWidth(0.6f), primary = false, height = 44.dp)
+            }
+        } else if (!loaded) item {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = colors.textMuted, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
             }
@@ -478,24 +488,29 @@ private fun RoomPage(viewModel: MusicViewModel, room: MubarRoom, onBack: () -> U
                 Box(Modifier.size(42.dp).clip(CircleShape).clickable { menuOpen = true }, contentAlignment = Alignment.Center) {
                     Icon(NexIcons.MoreHoriz, null, tint = colors.textPrimary, modifier = Modifier.size(24.dp))
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, modifier = Modifier.background(colors.card)) {
-                    if (isHost) {
-                        MenuItemRow(tt("Nama ruang", "Room name"), NexIcons.Edit) { menuOpen = false; editName = true }
-                        MenuItemRow(tt("Deskripsi", "Description"), NexIcons.Edit) { menuOpen = false; editDesc = true }
-                        MenuItemRow(tt("Batas anggota: ${room.maxMembers}", "Member limit: ${room.maxMembers}"), NexIcons.Group) { menuOpen = false; editMax = true }
-                        MenuItemRow(tt("Tampilkan di Ruang aktif", "Show in Active rooms"), null, checked = room.listed) { act { mgr.updateSettings(listed = !room.listed) } }
-                        MenuItemRow(tt("Semua boleh mengatur musik", "Everyone can control music"), null, checked = room.everyoneControls) { act { mgr.updateSettings(everyoneControls = !room.everyoneControls) } }
-                        MenuItemRow(tt("Anggota boleh minta lagu", "Members can request songs"), null, checked = room.allowRequests) { act { mgr.updateSettings(allowRequests = !room.allowRequests) } }
-                        HorizontalDivider(color = colors.border.copy(alpha = 0.4f))
-                        MenuItemRow(tt("Keluarkan anggota", "Remove members"), NexIcons.Person, enabled = room.members.size > 1) { menuOpen = false; kickPick = true }
-                        MenuItemRow(tt("Ganti kode", "Change code"), NexIcons.QrCode) {
-                            menuOpen = false
-                            act { mgr.newCode(); NexNotifier.success(now("Kode baru dibuat. Kode lama tidak berlaku lagi.", "New code created. The old one no longer works."), currentStrings().mubarTitle) }
+                NexTransparentDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    GlassDropdownContainer(modifier = Modifier.width(270.dp)) {
+                        Column(Modifier.heightIn(max = 540.dp).verticalScroll(rememberScrollState())) {
+                            if (isHost) {
+                                NexMenuRow(NexIcons.Edit, tt("Nama ruang", "Room name"), { menuOpen = false; editName = true })
+                                NexMenuRow(NexIcons.Edit, tt("Deskripsi", "Description"), { menuOpen = false; editDesc = true })
+                                NexMenuRow(NexIcons.Group, tt("Batas anggota", "Member limit"), { menuOpen = false; editMax = true }, value = "${room.maxMembers}")
+                                HorizontalDivider(color = colors.border.copy(alpha = 0.4f))
+                                NexMenuRow(NexIcons.Headphones, tt("Tampilkan di Ruang aktif", "Show in Active rooms"), { act { mgr.updateSettings(listed = !room.listed) } }, checked = room.listed)
+                                NexMenuRow(NexIcons.PlayArrow, tt("Semua boleh mengatur musik", "Everyone can control music"), { act { mgr.updateSettings(everyoneControls = !room.everyoneControls) } }, checked = room.everyoneControls)
+                                NexMenuRow(NexIcons.Download, tt("Anggota boleh minta lagu", "Members can request songs"), { act { mgr.updateSettings(allowRequests = !room.allowRequests) } }, checked = room.allowRequests)
+                                HorizontalDivider(color = colors.border.copy(alpha = 0.4f))
+                                NexMenuRow(NexIcons.Person, tt("Keluarkan anggota", "Remove members"), { menuOpen = false; kickPick = true }, enabled = room.members.size > 1)
+                                NexMenuRow(NexIcons.QrCode, tt("Ganti kode", "Change code"), {
+                                    menuOpen = false
+                                    act { mgr.newCode(); NexNotifier.success(now("Kode baru dibuat. Kode lama tidak berlaku lagi.", "New code created. The old one no longer works."), currentStrings().mubarTitle) }
+                                })
+                                HorizontalDivider(color = colors.border.copy(alpha = 0.4f))
+                                NexMenuRow(NexIcons.Close, tt("Akhiri ruang", "End room"), { menuOpen = false; confirmEnd = true }, danger = true)
+                            }
+                            NexMenuRow(NexIcons.Logout, tt("Keluar", "Leave"), { menuOpen = false; confirmLeave = true }, danger = true)
                         }
-                        HorizontalDivider(color = colors.border.copy(alpha = 0.4f))
-                        MenuItemRow(tt("Akhiri ruang", "End room"), NexIcons.Close, danger = true) { menuOpen = false; confirmEnd = true }
                     }
-                    MenuItemRow(tt("Keluar", "Leave"), NexIcons.Logout, danger = true) { menuOpen = false; confirmLeave = true }
                 }
             }
         }
@@ -624,18 +639,6 @@ private fun RoomPage(viewModel: MusicViewModel, room: MubarRoom, onBack: () -> U
 }
 
 private fun MubarTrack.toTrackLocal() = toTrack()
-
-@Composable
-private fun MenuItemRow(label: String, icon: ImageVector?, checked: Boolean? = null, danger: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = NexrifyAppTheme.colors
-    val c = if (danger) Color(0xFFFF5A5F) else if (enabled) colors.textPrimary else colors.textMuted
-    DropdownMenuItem(
-        text = { Text(label, color = c, fontSize = 15.sp) },
-        onClick = { if (enabled) onClick() },
-        leadingIcon = if (checked != null) ({ if (checked) Icon(NexIcons.Check, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp)) else Spacer(Modifier.size(18.dp)) }) else null,
-        trailingIcon = if (icon != null) ({ Icon(icon, null, tint = c, modifier = Modifier.size(20.dp)) }) else null
-    )
-}
 
 @Composable
 private fun MemberChip(m: MubarMember, isHost: Boolean, isMe: Boolean, onClick: () -> Unit) {
