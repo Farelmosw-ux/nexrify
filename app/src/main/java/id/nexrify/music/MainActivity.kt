@@ -12,6 +12,7 @@ import id.nexrify.music.data.account.AccountManager
 
 import id.nexrify.music.ui.screens.MailboxScreen
 import id.nexrify.music.ui.screens.StickerStudioScreen
+import id.nexrify.music.ui.screens.DengarBersamaScreen
 import id.nexrify.music.ui.components.LAUNCH_MIN_MS
 import id.nexrify.music.ui.screens.NotificationScreen
 import id.nexrify.music.data.chat.ChatNav
@@ -293,11 +294,22 @@ class MainActivity : ComponentActivity() {
         intent.data = null // jangan diproses ulang saat Activity dibuat ulang
     }
 
+    /** Tautan undangan ruang Dengar Bersama: https://nexrify.biz.id/mubar/KODE. Kodenya divalidasi lagi sebelum dipakai. */
+    private fun handleMubarLink(intent: android.content.Intent?) {
+        if (intent?.action != android.content.Intent.ACTION_VIEW) return
+        val u = intent.data ?: return
+        val segs = u.pathSegments
+        if (segs.size < 2 || segs[0] != "mubar") return
+        id.nexrify.music.data.chat.ChatNav.mubarRequest.value = "link:" + segs[1]
+        intent.data = null
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleChatIntent(intent)
         handleLinkIntent(intent)
+        handleMubarLink(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -309,7 +321,7 @@ class MainActivity : ComponentActivity() {
             )
         }
         handleChatIntent(intent)
-        if (savedInstanceState == null) handleLinkIntent(intent)
+        if (savedInstanceState == null) { handleLinkIntent(intent); handleMubarLink(intent) }
 
         lifecycleScope.launch {
             id.nexrify.music.data.call.CallManager.getInstance().phase.collect { ph ->
@@ -532,21 +544,26 @@ fun MainAppScreen(viewModel: MusicViewModel) {
         navController.navigate("mailbox") { launchSingleTop = true }
     }
 
-    // Ketuk notifikasi undangan Musik Bareng: segarkan undangan, langsung gabung kalau undangannya masih berlaku, kalau tidak buka panelnya.
+    // Tautan undangan ruang (https://nexrify.biz.id/mubar/KODE) atau ketukan notifikasi Dengar Bersama: gabung (kalau ada kode) lalu buka layarnya.
     val mubarRequest by id.nexrify.music.data.chat.ChatNav.mubarRequest.collectAsState()
     LaunchedEffect(mubarRequest) {
-        val code = mubarRequest ?: return@LaunchedEffect
+        val req = mubarRequest ?: return@LaunchedEffect
         id.nexrify.music.data.chat.ChatNav.mubarRequest.value = null
         if (!id.nexrify.music.data.account.AccountManager.getInstance().isLoggedIn()) return@LaunchedEffect
         val mb = id.nexrify.music.data.mubar.MubarManager.getInstance()
-        runCatching { mb.refresh() }
-        val inv = mb.invites.value.firstOrNull { it.code == code } ?: mb.invites.value.firstOrNull()
-        if (inv != null && mb.room.value == null) {
-            try { mb.accept(inv) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) {
+        val code = id.nexrify.music.ui.screens.parseJoinInput(req.removePrefix("link:"))
+        if (code != null && mb.room.value == null) {
+            try { mb.join(code) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Throwable) {
                 id.nexrify.music.ui.components.NexNotifier.error(id.nexrify.music.i18n.currentStrings().mubarJoinFail, id.nexrify.music.i18n.currentStrings().mubarTitle)
-                runCatching { mb.refresh() }
             }
-        } else mb.openSheet()
+        }
+        navController.navigate("mubar") { launchSingleTop = true }
+    }
+    // Permintaan membuka layar Dengar Bersama (pemutar penuh, pil "Kembali ke ruang", dll.).
+    LaunchedEffect(Unit) {
+        id.nexrify.music.data.mubar.MubarManager.getInstance().openRequest.collect {
+            navController.navigate("mubar") { launchSingleTop = true }
+        }
     }
 
     val currentTrack by viewModel.currentTrack.collectAsState()
@@ -564,7 +581,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
 
     val colors = id.nexrify.music.ui.theme.NexrifyAppTheme.colors
 
-    val showNav = currentRoute?.startsWith(Screen.SearchPage.BASE) != true && currentRoute != "mailbox" && currentRoute != "donate" && currentRoute != "feedback" && currentRoute != "stickers" && currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true
+    val showNav = currentRoute?.startsWith(Screen.SearchPage.BASE) != true && currentRoute != "mailbox" && currentRoute != "donate" && currentRoute != "feedback" && currentRoute != "stickers" && currentRoute != "mubar" && currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
         NexAmbientBackdrop()
@@ -768,6 +785,9 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                     }
                     composable("feedback") {
                         FeedbackScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable("mubar") {
+                        DengarBersamaScreen(viewModel = viewModel, onBack = { navController.popBackStack() })
                     }
                     composable("stickers") {
                         StickerStudioScreen(onBack = { navController.popBackStack() })
