@@ -1795,11 +1795,14 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
                                         scope.launch {
                                             val mb = MubarManager.getInstance()
                                             try {
-                                                if (mb.room.value == null) mb.create(viewModel.currentTrack.value)
-                                                if (mb.room.value == null) {
+                                                val en = currentStrings().english
+                                                if (mb.room.value == null) mb.create(if (en) "Listen together" else "Dengar bareng", false, false, true, viewModel.currentTrack.value)
+                                                val jc = mb.room.value?.joinCode
+                                                if (jc == null) {
                                                     NexNotifier.warning(currentStrings().dmGenericErr, currentStrings().dmTitle)
                                                 } else {
-                                                    mb.invite(shownPeer.username)
+                                                    val pretty = jc.substring(0, 4) + " " + jc.substring(4)
+                                                    dms.send((if (en) "Join my Listen Together room: " else "Gabung ruang Dengar Bersama-ku: ") + "https://nexrify.biz.id/mubar/$jc ($pretty)", null)
                                                     NexNotifier.success(currentStrings().dmMubarSent(displayNick), currentStrings().dmTitle)
                                                     mb.openSheet()
                                                 }
