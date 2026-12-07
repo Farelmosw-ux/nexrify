@@ -5,7 +5,6 @@ import id.nexrify.music.data.remote.NexrifyLinks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -39,7 +38,7 @@ object StickerApi {
             client.newCall(r).execute().use { res ->
                 val text = res.body?.string().orEmpty()
                 val json = runCatching { JSONObject(text) }.getOrNull()
-                if (json == null) throw StickerError(if (res.code == 404 || res.code == 405 || res.code in 200..299) "unavailable" else "server", "HTTP ${res.code}")
+                if (json == null) throw StickerError(if (res.code in 400..499 || res.code in 200..299) "unavailable" else "server", "HTTP ${res.code}")
                 if (!json.optBoolean("ok", false)) throw StickerError(json.optString("code", "server"), json.optString("error", "HTTP ${res.code}"))
                 return json
             }
@@ -81,19 +80,28 @@ object StickerApi {
         } catch (e: StickerError) { throw e } catch (e: IOException) { throw StickerError("network", e.message ?: "network") }
     }
 
-    /** Unggah sticker. [onProgress] memberi 0f..1f dari byte yang benar-benar terkirim. */
+    /** Unggah sticker (JSON + base64). [onProgress] memberi 0f..1f dari byte yang benar-benar terkirim. */
     suspend fun publish(token: String, s: Sticker, bytes: ByteArray, ext: String, onProgress: (Float) -> Unit): RemoteSticker = withContext(Dispatchers.IO) {
-        val mime = if (ext == "webp") "image/webp" else "image/png"
-        val file = ProgressBody(bytes.toRequestBody(mime.toMediaType()), onProgress)
-        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("name", s.name).addFormDataPart("pack", s.pack).addFormDataPart("category", s.category)
-            .addFormDataPart("file", "sticker.$ext", file).build()
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val json = JSONObject().put("action", "publish").put("name", s.name).put("pack", s.pack).put("category", s.category)
+            .put("image", b64).put("w", 512).put("h", 512).toString()
+        val body = ProgressBody(json.toRequestBody("application/json; charset=utf-8".toMediaType()), onProgress)
         parse(run(req(PATH, token).post(body).build()).getJSONObject("sticker"))
     }
 
+    /** Catat bahwa sticker komunitas disimpan (menaikkan Popular). Gagal diam-diam karena hanya statistik. */
+    suspend fun markSaved(token: String?, remoteId: String) = withContext(Dispatchers.IO) {
+        if (token.isNullOrBlank()) return@withContext
+        runCatching {
+            val b = JSONObject().put("action", "save").put("id", remoteId).toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            run(req(PATH, token).post(b).build())
+        }
+        Unit
+    }
+
     suspend fun report(token: String, remoteId: String, reason: String) = withContext(Dispatchers.IO) {
-        val b = JSONObject().put("id", remoteId).put("reason", reason.take(200)).toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-        run(req("$PATH/report", token).post(b).build()); Unit
+        val b = JSONObject().put("action", "report").put("id", remoteId).put("reason", reason.take(200)).toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        run(req(PATH, token).post(b).build()); Unit
     }
 
     private class ProgressBody(private val inner: RequestBody, private val cb: (Float) -> Unit) : RequestBody() {
