@@ -848,17 +848,15 @@ fun PlaylistDetailView(
                                     onClick = { menuOpen = true },
                                     modifier = Modifier.size(48.dp).clip(CircleShape).background(colors.card)
                                 ) { Icon(NexIcons.MoreVert, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(22.dp)) }
-                                androidx.compose.material3.DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(S.posterMake, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
-                                                Text(S.posterMakeHint, style = Typography.bodySmall, color = colors.textMuted)
-                                            }
-                                        },
-                                        leadingIcon = { Icon(NexIcons.ImagePick, contentDescription = null, tint = colors.textPrimary) },
-                                        onClick = { menuOpen = false; onMakePoster() }
-                                    )
+                                id.nexrify.music.ui.components.NexTransparentDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                    id.nexrify.music.ui.components.GlassDropdownContainer(modifier = Modifier.width(260.dp)) {
+                                        id.nexrify.music.ui.components.NexMenuRow(
+                                            icon = NexIcons.ImagePick,
+                                            label = S.posterMake,
+                                            hint = S.posterMakeHint,
+                                            onClick = { menuOpen = false; onMakePoster() }
+                                        )
+                                    }
                                 }
                             }
                         }
