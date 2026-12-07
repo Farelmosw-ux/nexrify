@@ -24,6 +24,7 @@ class Strings(val english: Boolean) {
     val profileSocialSection get() = t("Sosial", "Social")
     val profileMoreSection get() = t("Lainnya", "More")
     val profileSocialChatSub get() = t("Ngobrol bareng pendengar lain", "Chat with other listeners")
+    val profileSocialListenSub get() = t("Ruang musik bareng dan Obrolan Umum", "Listening rooms and Global Chat")
     val profileSocialNotifSub get() = t("Balasan, sebutan, dan kabar terbaru", "Replies, mentions and updates")
     val profileSocialMailSub get() = t("Pengumuman dari admin", "Announcements from the admin")
 
@@ -1550,6 +1551,8 @@ class Strings(val english: Boolean) {
     val mubarLocked get() = t("Lagu terkunci sampai habis", "Song is locked until it ends")
     fun mubarLockedIn(sec: Int) = t("Terkunci dalam ${sec}d", "Locks in ${sec}s")
     fun mubarNextUp(name: String) = t("Berikutnya: @$name", "Up next: @$name")
+    val mubarCantPlay get() = t("Tidak dapat memutar lagu karena masih di dalam ruangan", "Can't play songs while you're still in a room")
+    val mubarCantPlayHint get() = t("Keluar dari ruang dulu, atau tambah lagu dari dalam ruang.", "Leave the room first, or add songs from inside the room.")
     val mubarControlsLocked get() = t("Kontrol pemutar dikunci selama Musik Bareng", "Player controls are locked during Listen Together")
     val mubarSearchHint get() = t("Cari lagu", "Search songs")
     val mubarPickFail get() = t("Gagal memilih lagu", "Couldn't pick that song")
