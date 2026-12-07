@@ -581,6 +581,8 @@ fun MainAppScreen(viewModel: MusicViewModel) {
 
     val colors = id.nexrify.music.ui.theme.NexrifyAppTheme.colors
 
+    // Selama di dalam ruang Dengar Bersama, pemutar lokal disembunyikan: lagu hanya dari ruang.
+    val inMubarRoom by id.nexrify.music.data.mubar.MubarManager.getInstance().room.collectAsState()
     val showNav = currentRoute?.startsWith(Screen.SearchPage.BASE) != true && currentRoute != "mailbox" && currentRoute != "donate" && currentRoute != "feedback" && currentRoute != "stickers" && currentRoute != "mubar" && currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true
 
     Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
@@ -816,7 +818,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                     composable(Screen.Profile.route) {
                         ProfileScreen(
                             viewModel = viewModel,
-                            onOpenChat = { navController.navigate("chat?seq=0") },
+                            onOpenChat = { navController.navigate("mubar") { launchSingleTop = true } },
                             onOpenNotifications = { navController.navigate("notifications") },
                             onOpenMailbox = { navController.navigate("mailbox") },
                             onOpenDm = { navController.navigate("dm") },
@@ -830,7 +832,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
               }
 
                 // Tombol kecil untuk memunculkan lagi mini player yang tadi ditutup.
-                if (currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true && currentTrack != null && !isExpanded && currentTrack!!.id == dismissedTrackId) {
+                if (currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true && currentRoute != "mubar" && inMubarRoom == null && currentTrack != null && !isExpanded && currentTrack!!.id == dismissedTrackId) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -862,7 +864,7 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                 }
 
                 // Floating MiniPlayer above bottom nav bar (disembunyikan di Global Chat supaya tidak menutupi kolom kirim)
-                if (currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true && currentTrack != null && !isExpanded && currentTrack!!.id != dismissedTrackId) {
+                if (currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true && currentRoute != "mubar" && inMubarRoom == null && currentTrack != null && !isExpanded && currentTrack!!.id != dismissedTrackId) {
                     MiniPlayerContainer(
                         viewModel = viewModel,
                         track = currentTrack!!,
@@ -876,11 +878,11 @@ fun MainAppScreen(viewModel: MusicViewModel) {
                 }
 
                 // Pengingat Musik Bareng: tampil di atas mini player selama masih di ruangan.
-                if (currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true && !isExpanded) {
+                if (currentRoute?.startsWith("chat") != true && currentRoute?.startsWith("dm") != true && currentRoute != "mubar" && !isExpanded) {
                     id.nexrify.music.ui.components.MubarReturnPill(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = (if (currentTrack != null && currentTrack!!.id != dismissedTrackId) 164.dp else 96.dp) + navBarHeight)
+                            .padding(bottom = (if (inMubarRoom == null && currentTrack != null && currentTrack!!.id != dismissedTrackId) 164.dp else 96.dp) + navBarHeight)
                     )
                 }
             }
