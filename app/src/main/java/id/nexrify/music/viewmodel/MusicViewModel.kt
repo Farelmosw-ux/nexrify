@@ -1822,6 +1822,25 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     /** Lagu dihentikan oleh pemegang giliran: berhenti, kontrol tetap terkunci. */
     fun mubarPause() { mediaController?.pause() }
 
+    /** Sinkronisasi Musik Bareng saat host menjeda: berhenti di posisi bersama. Kalau lagunya belum dimuat, muat dulu lalu jeda. */
+    fun mubarHoldAt(track: Track, positionMs: Long) {
+        val target = positionMs.coerceAtLeast(0L)
+        val c = mediaController
+        if (c != null && currentTrack.value?.id == track.id) {
+            c.seekTo(target)
+            c.pause()
+            _playbackPosition.value = target
+            return
+        }
+        playTrack(track, startPositionMs = target)
+        viewModelScope.launch {
+            repeat(30) {
+                kotlinx.coroutines.delay(300L)
+                if (isPlaying.value && currentTrack.value?.id == track.id) { mediaController?.pause(); return@launch }
+            }
+        }
+    }
+
     /** Ruangan bubar / keluar: lagu bersama berhenti dan kontrol dibuka lagi. */
     fun mubarStop() {
         mubarLocked = false
