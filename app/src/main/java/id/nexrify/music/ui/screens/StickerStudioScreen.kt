@@ -84,6 +84,9 @@ private fun errText(code: String): String = when (code) {
     "network" -> tx("Tidak ada koneksi ke server. Coba lagi.", "Can't reach the server. Try again.")
     "auth" -> tx("Sesi habis. Masuk ulang ke akun Nexrify.", "Session expired. Please sign in again.")
     "too_large" -> tx("Berkas sticker terlalu besar.", "The sticker file is too large.")
+    "not_author" -> tx("Hanya pembuat asli sticker ini yang bisa mempublikasikannya.", "Only the original creator can publish this sticker.")
+    "rate_limited" -> tx("Terlalu sering. Coba lagi nanti.", "Too many requests. Try again later.")
+    "img_invalid" -> tx("Sticker ditolak server (format atau ukuran tidak sesuai).", "The server rejected the sticker (wrong format or size).")
     else -> tx("Terjadi kesalahan di server. Coba lagi.", "Something went wrong on the server. Try again.")
 }
 
@@ -553,6 +556,7 @@ private fun RemoteDetailDialog(r: RemoteSticker, store: StickerStore, fmt: DateF
                 val ext = if (r.url.substringBefore('?').endsWith(".webp", true)) "webp" else "png"
                 // Pembuat asli (r.sticker) dipertahankan apa adanya; hanya berkas yang disalin ke akun ini.
                 val s = store.saveForeign(r.sticker, bytes, ext)
+                StickerApi.markSaved(AccountManager.getInstance().token(), r.sticker.remoteId)
                 if (favorite) store.toggleFavorite(s.id)
                 NexNotifier.success(tx("Sticker disimpan", "Sticker saved"))
                 onSaved(s)
