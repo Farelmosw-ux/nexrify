@@ -1403,7 +1403,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         return added.size
     }
 
-    fun playTrack(track: Track, newQueue: List<Track> = emptyList(), startPositionMs: Long = 0L, fromAutoAdvance: Boolean = false) {
+    fun playTrack(track: Track, newQueue: List<Track> = emptyList(), startPositionMs: Long = 0L, fromAutoAdvance: Boolean = false, fromMubar: Boolean = false) {
+        // Selama di dalam ruang, lagu hanya boleh diputar oleh sinkronisasi ruang (fromMubar), bukan dari bagian aplikasi yang lain.
+        if (!fromMubar && mubarBlocked()) return
         // Tanpa internet hanya lagu yang sudah diunduh yang bisa diputar.
         if (!offline.isDownloaded(track.id) && !network.isOnline()) {
             val st = id.nexrify.music.i18n.currentStrings()
@@ -1801,10 +1803,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private fun mubarBlocked(): Boolean {
         if (!mubarLocked) return false
         val now = System.currentTimeMillis()
-        if (now - lastMubarToast > 4_000L) {
+        if (now - lastMubarToast > 3_000L) {
             lastMubarToast = now
-            val st = id.nexrify.music.i18n.currentStrings()
-            id.nexrify.music.ui.components.NexNotifier.info(st.mubarControlsLocked, st.mubarTitle)
+            id.nexrify.music.ui.components.MubarBubble.show()
         }
         return true
     }
@@ -1832,7 +1833,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             _playbackPosition.value = target
             return
         }
-        playTrack(track, startPositionMs = target)
+        playTrack(track, startPositionMs = target, fromMubar = true)
         viewModelScope.launch {
             repeat(30) {
                 kotlinx.coroutines.delay(300L)
