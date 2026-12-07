@@ -116,7 +116,7 @@ fun ProfileScreen(
         Column(
             Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(20.dp), GlassLevel.Thin)
         ) {
-            LinkRow(NexIcons.Group, S.chatTitle, S.profileSocialChatSub, chatUnread, onOpenChat)
+            LinkRow(NexIcons.Headphones, S.menuListenTogether, S.profileSocialListenSub, chatUnread, onOpenChat)
             LinkRow(NexIcons.Bell, S.notifCenterTitle, S.profileSocialNotifSub, notifUnread, onOpenNotifications)
             LinkRow(NexIcons.Send, S.dmTitle, S.dmMenuSub, dmUnread, onOpenDm)
             LinkRow(NexIcons.Mail, S.mailboxTitle, S.profileSocialMailSub, mailUnread, onOpenMailbox)
