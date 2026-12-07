@@ -105,6 +105,9 @@ class MubarManager private constructor() {
     val rooms: StateFlow<List<MubarListing>> = _rooms.asStateFlow()
     private val _roomsLoaded = MutableStateFlow(false)
     val roomsLoaded: StateFlow<Boolean> = _roomsLoaded.asStateFlow()
+    private val _roomsError = MutableStateFlow(false)
+    /** True kalau daftar Ruang aktif gagal dimuat (jaringan atau server). Daftar lama tidak dihapus. */
+    val roomsError: StateFlow<Boolean> = _roomsError.asStateFlow()
     /** true selama layar Musik Bareng terbuka (dipakai pil "Kembali ke Musik Bareng"). */
     private val _sheetOpen = MutableStateFlow(false)
     val sheetOpen: StateFlow<Boolean> = _sheetOpen.asStateFlow()
@@ -158,16 +161,24 @@ class MubarManager private constructor() {
     /** Muat daftar Ruang aktif (dipanggil saat tab Ruang dibuka / ditarik ulang). */
     suspend fun loadRooms() {
         val t = token() ?: return
-        val o = ChatApi.get(t, mapOf("mubar_rooms" to "1"))
-        o.optLong("serverNow").takeIf { it > 0 }?.let { offsetMs = it - System.currentTimeMillis() }
-        val arr = o.optJSONArray("rooms") ?: JSONArray()
-        _rooms.value = buildList {
-            for (i in 0 until arr.length()) {
-                val r = arr.optJSONObject(i) ?: continue
-                add(MubarListing(r.optString("joinCode"), r.optString("name"), r.optString("hostUsername"), r.optString("hostDisplay"), r.optInt("listeners"), r.optString("thumb"), r.optString("title"), r.optBoolean("mine"), r.optString("desc"), r.optInt("maxMembers", 50)))
-            }
+        try {
+            val o = ChatApi.get(t, mapOf("mubar_rooms" to "1"))
+            o.optLong("serverNow").takeIf { it > 0 }?.let { offsetMs = it - System.currentTimeMillis() }
+            val arr = o.optJSONArray("rooms") ?: JSONArray()
+            _rooms.value = buildList {
+                for (i in 0 until arr.length()) {
+                    val r = arr.optJSONObject(i) ?: continue
+                    add(MubarListing(r.optString("joinCode"), r.optString("name"), r.optString("hostUsername"), r.optString("hostDisplay"), r.optInt("listeners"), r.optString("thumb"), r.optString("title"), r.optBoolean("mine"), r.optString("desc"), r.optInt("maxMembers", 50)))
+                }
+            }.filter { !it.mine }
+            _roomsError.value = false
+            _roomsLoaded.value = true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // Jangan biarkan layar berputar terus: tandai gagal supaya UI menampilkan pesan + tombol coba lagi.
+            _roomsError.value = true
         }
-        _roomsLoaded.value = true
     }
 
     private suspend fun act(body: JSONObject): JSONObject {
