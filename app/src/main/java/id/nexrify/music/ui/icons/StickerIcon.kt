@@ -34,3 +34,13 @@ val StickerIcon: ImageVector by lazy {
         }
     }.build()
 }
+
+/** Ikon maju cepat / berikutnya (dua segitiga). */
+val FastForwardIcon: ImageVector by lazy {
+    ImageVector.Builder("FastForward", 24.dp, 24.dp, 24f, 24f).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(4f, 18f); lineTo(12.5f, 12f); lineTo(4f, 6f); close()
+            moveTo(13f, 6f); verticalLineTo(18f); lineTo(21.5f, 12f); close()
+        }
+    }.build()
+}
