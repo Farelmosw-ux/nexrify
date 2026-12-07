@@ -109,7 +109,7 @@ private sealed class ChatRow {
 private const val EDIT_WINDOW_MS = 3_600_000L
 
 @Composable
-fun ChatScreen(viewModel: MusicViewModel, highlightSeq: Long, onBack: () -> Unit, onOpenFeedback: () -> Unit = {}) {
+fun ChatScreen(viewModel: MusicViewModel, highlightSeq: Long, onBack: () -> Unit, onOpenFeedback: () -> Unit = {}, embedded: Boolean = false) {
     val colors = NexrifyAppTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -386,7 +386,7 @@ fun ChatScreen(viewModel: MusicViewModel, highlightSeq: Long, onBack: () -> Unit
     Column(Modifier.fillMaxSize().background(colors.background)) {
         // ---- header ----
         Row(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            HeaderIcon(NexIcons.ArrowBack, onClick = onBack)
+            if (!embedded) HeaderIcon(NexIcons.ArrowBack, onClick = onBack) else Spacer(Modifier.width(8.dp))
             Row(
                 Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable { showGroup = true }.padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
