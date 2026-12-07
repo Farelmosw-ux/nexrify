@@ -133,6 +133,9 @@ dependencies {
 
     // Potong latar foto untuk Poster lagu (model ikut di APK, jalan offline)
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    // Musik Bareng: QR undangan (pembuat) dan pemindai QR bawaan Google (tanpa izin kamera)
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
 
     // Firebase Cloud Messaging: notifikasi push yang muncul di layar kunci walau aplikasi ditutup
     implementation(platform("com.google.firebase:firebase-bom:33.5.1"))
