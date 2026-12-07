@@ -1,5 +1,9 @@
 package id.nexrify.music.ui.components
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,6 +146,8 @@ fun MubarHost(viewModel: MusicViewModel) {
     LaunchedEffect(room != null) {
         viewModel.setMubarLocked(room != null)
         if (wasIn && room == null) viewModel.mubarStop()
+        // Baru masuk ruang: lagu lokal yang masih jalan dihentikan supaya tidak "tembus" ke dalam ruang.
+        if (!wasIn && room != null) viewModel.mubarPause()
         wasIn = room != null
     }
 
@@ -172,7 +178,7 @@ fun MubarHost(viewModel: MusicViewModel) {
             viewModel.mubarHoldAt(t.toTrack(), r.posMs)
         } else {
             val elapsed = (mgr.serverNowMs() - r.startedAt).coerceAtLeast(0L)
-            if (elapsed < t.durationSec * 1000L) viewModel.playTrack(t.toTrack(), startPositionMs = elapsed)
+            if (elapsed < t.durationSec * 1000L) viewModel.playTrack(t.toTrack(), startPositionMs = elapsed, fromMubar = true)
         }
     }
 
@@ -198,12 +204,14 @@ fun MubarHost(viewModel: MusicViewModel) {
             if (expected < 0 || expected >= t.durationSec * 1000L) continue
             val cur = viewModel.currentTrack.value
             if (cur?.id != t.id) {
-                viewModel.playTrack(t.toTrack(), startPositionMs = expected)
+                viewModel.playTrack(t.toTrack(), startPositionMs = expected, fromMubar = true)
             } else if (viewModel.isPlaying.value && abs(viewModel.playbackPosition.value - expected) > 3_500L) {
                 viewModel.mubarSeek(expected)
             }
         }
     }
+
+    MubarBlockedBubble()
 
     // Pemberitahuan anggota: gabung, keluar, jadi host baru.
     LaunchedEffect(Unit) {
@@ -340,6 +348,63 @@ fun MubarReturnPill(modifier: Modifier = Modifier) {
                 color = colors.textPrimary
             )
             Text(S.mubarBackSub(r.members.size), style = Typography.labelSmall, color = colors.textMuted)
+        }
+    }
+}
+
+
+/** Pemicu gelembung "tidak bisa memutar lagu selama di dalam ruang". Dipanggil dari pemutar saat lagu diblokir. */
+object MubarBubble {
+    val events = kotlinx.coroutines.flow.MutableSharedFlow<Long>(extraBufferCapacity = 1, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    fun show() { events.tryEmit(System.nanoTime()) }
+}
+
+/** Gelembung yang meluncur dari kiri ke kanan di atas layar, lalu hilang sendiri. Tidak menangkap sentuhan. */
+@Composable
+private fun MubarBlockedBubble() {
+    val colors = NexrifyAppTheme.colors
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var visible by remember { mutableStateOf(false) }
+    var bubbleW by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) {
+        MubarBubble.events.collect {
+            visible = true
+            progress.snapTo(0f)
+            // Melambat di tengah supaya teksnya sempat terbaca.
+            progress.animateTo(1f, androidx.compose.animation.core.tween(4200, easing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0.35f, 0.7f, 0.65f)))
+            visible = false
+        }
+    }
+    if (!visible) return
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screenW = constraints.maxWidth
+        val p = progress.value
+        val x = ((-bubbleW) + (screenW + bubbleW) * p).toInt()
+        val a = minOf(1f, p / 0.08f, (1f - p) / 0.08f).coerceIn(0f, 1f)
+        androidx.compose.foundation.layout.Row(
+            Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(top = 14.dp)
+                .offset { androidx.compose.ui.unit.IntOffset(x, 0) }
+                .graphicsLayer { alpha = a }
+                .onSizeChanged { bubbleW = it.width }
+                .widthIn(max = 320.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(Color(0xE61C1C1E))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+                Icon(NexIcons.Headphones, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(currentStrings().mubarCantPlay, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                Spacer(Modifier.height(2.dp))
+                Text(currentStrings().mubarCantPlayHint, color = Color.White.copy(alpha = 0.65f), fontSize = 12.sp)
+            }
         }
     }
 }
