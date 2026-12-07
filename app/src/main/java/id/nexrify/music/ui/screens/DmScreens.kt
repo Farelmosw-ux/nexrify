@@ -1796,7 +1796,7 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
                                             val mb = MubarManager.getInstance()
                                             try {
                                                 val en = currentStrings().english
-                                                if (mb.room.value == null) mb.create(if (en) "Listen together" else "Dengar bareng", false, false, true, viewModel.currentTrack.value)
+                                                if (mb.room.value == null) mb.create(if (en) "Listen together" else "Dengar bareng", false, false, true, null)
                                                 val jc = mb.room.value?.joinCode
                                                 if (jc == null) {
                                                     NexNotifier.warning(currentStrings().dmGenericErr, currentStrings().dmTitle)
