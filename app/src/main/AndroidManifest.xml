@@ -64,6 +64,16 @@
                 <data android:host="www.nexrify.biz.id" />
                 <data android:pathPrefix="/playlist/" />
             </intent-filter>
+            <!-- Undangan ruang Dengar Bersama: https://nexrify.biz.id/mubar/<kode> -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="nexrify.biz.id" />
+                <data android:host="www.nexrify.biz.id" />
+                <data android:pathPrefix="/mubar/" />
+            </intent-filter>
         </activity>
 
         <!-- Widget: ringkas 4x1, kotak 2x2, besar 4x2. Aksi tombol ditangani NexrifyWidgetProvider. -->
