@@ -260,6 +260,17 @@ class ChatManager private constructor(private val context: Context) {
         return m
     }
 
+    /** Bagikan ruang Dengar Bersama yang sedang kamu ikuti ke Obrolan Umum sebagai kartu dengan tombol Gabung. */
+    suspend fun shareRoom(): ChatMessage {
+        val t = token() ?: throw AccountError("auth", "not logged in")
+        val r = ChatApi.post(t, JSONObject().put("action", "share_room"))
+        val m = ChatApi.parseMessage(r.getJSONObject("message"))
+        server.update { it + (m.seq to m) }
+        maxSeen = maxOf(maxSeen, m.seq)
+        kick()
+        return m
+    }
+
     private fun markFailed(localId: String) {
         pending.update { list -> list.map { if (it.localId == localId) it.copy(status = SendStatus.FAILED) else it } }
     }
