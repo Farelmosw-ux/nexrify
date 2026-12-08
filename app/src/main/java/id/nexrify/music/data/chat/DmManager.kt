@@ -151,6 +151,7 @@ class DmManager private constructor(private val context: Context) {
         outbox.value = emptyList()
         pendingData.clear()
         pendingSong.clear()
+        pendingSticker.clear()
         _typing.value = false
         _peerRead.value = 0L
         _stars.value = emptySet()
@@ -285,6 +286,7 @@ class DmManager private constructor(private val context: Context) {
     fun discardPending(localId: String) {
         pendingData.remove(localId)
         pendingSong.remove(localId)
+        pendingSticker.remove(localId)
         outbox.update { list -> list.filterNot { it.localId == localId } }
     }
 
@@ -292,7 +294,12 @@ class DmManager private constructor(private val context: Context) {
         val (text, replySeq) = pendingData[localId] ?: return
         val t = token() ?: return
         try {
-            val body = JSONObject().put("action", "dm_send").put("to", uid).put("text", text)
+            val stk = pendingSticker[localId]
+            val body = if (stk != null) {
+                val b64 = kotlinx.coroutines.withContext(Dispatchers.IO) { android.util.Base64.encodeToString(stk.bytes, android.util.Base64.NO_WRAP) }
+                JSONObject().put("action", "dm_send_image").put("to", uid).put("image", b64).put("w", 512).put("h", 512)
+                    .put("sticker", true).put("name", stk.name).put("pack", stk.pack)
+            } else JSONObject().put("action", "dm_send").put("to", uid).put("text", text)
             if (replySeq > 0) body.put("replyTo", replySeq)
             pendingSong[localId]?.let { sg ->
                 body.put("song", JSONObject().put("id", sg.id).put("title", sg.title).put("artist", sg.artist)
@@ -302,6 +309,12 @@ class DmManager private constructor(private val context: Context) {
             val m = ChatApi.parseDm(r.getJSONObject("message"))
             pendingData.remove(localId)
             pendingSong.remove(localId)
+            if (stk != null) {
+                // Pakai ulang gambar lokal untuk pesan yang sudah terkirim supaya tidak diunduh lagi.
+                imgCache.get("local:$localId")?.let { b -> m.image?.id?.takeIf { it.isNotBlank() }?.let { imgCache.put(it, b) } }
+                imgCache.remove("local:$localId")
+                pendingSticker.remove(localId)
+            }
             server.update { it + (m.seq to m) }
             outbox.update { list -> list.filterNot { it.localId == localId } }
             kick()
@@ -435,6 +448,7 @@ class DmManager private constructor(private val context: Context) {
 
     suspend fun loadImage(id: String): android.graphics.Bitmap? {
         imgCache.get(id)?.let { return it }
+        if (id.startsWith("local:")) return null // gambar lokal sementara: tidak ada di server
         val uid = openUid ?: return null
         return try {
             kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -475,6 +489,33 @@ class DmManager private constructor(private val context: Context) {
         }
     }
 
+    /** Data sticker yang menunggu terkirim (untuk kirim ulang kalau gagal). */
+    private class StickerOut(val bytes: ByteArray, val name: String, val pack: String)
+    private val pendingSticker = HashMap<String, StickerOut>()
+
+    /**
+     * Kirim sticker (PNG/WebP 512x512). Langsung tampil di percakapan (status mengirim) tanpa menunggu server,
+     * seperti pesan teks; unggahan berjalan di latar belakang. Pembuat dicatat server, bukan dari kiriman ini.
+     */
+    fun sendSticker(bytes: ByteArray, name: String, pack: String, replyTo: DmMessage?) {
+        val uid = openUid ?: return
+        localCounter++
+        val localId = "D$localCounter"
+        val me = AccountManager.getInstance().user.value
+        val sticker = DmSticker(name, myId(), me?.display?.ifBlank { me.username }.orEmpty(), me?.username.orEmpty(), pack, System.currentTimeMillis())
+        val msg = DmMessage(
+            seq = -localCounter, uid = myId(), text = "", ts = System.currentTimeMillis(),
+            edited = 0, deleted = false, ev = 0, reply = replyTo?.let { DmReply(it.seq, it.uid, it.text.take(100)) },
+            status = SendStatus.SENDING, localId = localId, image = DmImage("local:$localId", 512, 512, false, false, sticker)
+        )
+        pendingData[localId] = "" to (replyTo?.seq ?: 0L)
+        pendingSticker[localId] = StickerOut(bytes, name, pack)
+        // Gambar lokal disiapkan SEBELUM gelembung muncul (sticker kecil, cepat) dan dipakai ulang setelah terkirim.
+        runCatching { android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { imgCache.put("local:$localId", it) } }
+        outbox.update { it + msg }
+        scope.launch { deliver(localId, uid) }
+    }
+
     /** Berkas sticker/foto yang sudah diunduh dari server (untuk disimpan ke pustaka sticker). */
     suspend fun imageFile(id: String): java.io.File? {
         val uid = openUid ?: return null
@@ -491,29 +532,6 @@ class DmManager private constructor(private val context: Context) {
             throw e
         } catch (e: Throwable) {
             null
-        }
-    }
-
-    /** Kirim sticker (PNG/WebP 512x512). Pembuat dicatat server, bukan dari kiriman ini. */
-    suspend fun sendSticker(bytes: ByteArray, name: String, pack: String, replyTo: DmMessage?): String? {
-        val uid = openUid ?: return "network"
-        val t = token() ?: return "auth"
-        return try {
-            val b64 = kotlinx.coroutines.withContext(Dispatchers.IO) { android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP) }
-            val body = JSONObject().put("action", "dm_send_image").put("to", uid).put("image", b64).put("w", 512).put("h", 512)
-                .put("sticker", true).put("name", name).put("pack", pack)
-            if (replyTo != null && replyTo.seq > 0) body.put("replyTo", replyTo.seq)
-            val r = ChatApi.post(t, body)
-            val m = ChatApi.parseDm(r.getJSONObject("message"))
-            server.update { it + (m.seq to m) }
-            wake.trySend(Unit)
-            null
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: AccountError) {
-            e.code
-        } catch (e: Throwable) {
-            "network"
         }
     }
 
