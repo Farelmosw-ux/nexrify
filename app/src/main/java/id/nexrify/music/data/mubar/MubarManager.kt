@@ -143,7 +143,7 @@ class MubarManager private constructor() {
             pollJob = scope.launch {
                 while (true) {
                     if (token() != null) runCatching { refresh() }
-                    delay(if (_room.value != null) 2_000L else 15_000L)
+                    delay(if (_room.value == null) 15_000L else if (_sheetOpen.value) 1_200L else 3_000L)
                 }
             }
         } else {
