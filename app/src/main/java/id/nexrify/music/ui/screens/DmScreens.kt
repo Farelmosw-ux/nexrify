@@ -2193,11 +2193,10 @@ private fun DmThreadContent(viewModel: MusicViewModel, username: String, onBack:
         scope.launch {
             val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { file.readBytes() }.getOrNull() }
             if (bytes == null) { NexNotifier.warning(currentStrings().dmPhotoFail, currentStrings().dmTitle); return@launch }
-            val err = dms.sendSticker(bytes, st.name, st.pack, rt)
-            if (err == null) {
-                replyTo = null
-                id.nexrify.music.data.sticker.StickerStore.get(context).markUsed(st.id)
-            } else NexNotifier.warning(dmErrText(err), currentStrings().dmTitle)
+            // Tampil langsung di percakapan; unggah berjalan di latar belakang (gagal = tombol kirim ulang di gelembung).
+            dms.sendSticker(bytes, st.name, st.pack, rt)
+            replyTo = null
+            id.nexrify.music.data.sticker.StickerStore.get(context).markUsed(st.id)
         }
     })
     stickerSheet?.let { im -> DmStickerSheet(im, dms) { stickerSheet = null } }
