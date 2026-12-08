@@ -253,6 +253,7 @@ object ChatApi {
             onceText = o.optBoolean("onceText"), onceViewed = o.optBoolean("onceViewed"),
             call = o.optJSONObject("call")?.let { v -> DmCall(v.optString("status"), v.optLong("dur")) },
             image = o.optJSONObject("image")?.let { v -> DmImage(v.optString("id"), v.optInt("w", 1), v.optInt("h", 1), v.optBoolean("once"), v.optBoolean("viewed")) },
+            room = o.optJSONObject("room")?.let { v -> ChatRoomCard(v.optString("joinCode"), v.optString("name"), v.optString("title"), v.optString("artist"), v.optString("thumb"), v.optString("host"), v.optInt("listeners")) },
             poll = o.optJSONObject("poll")?.let { p ->
                 val opts = p.optJSONArray("options")
                 ChatPoll(
