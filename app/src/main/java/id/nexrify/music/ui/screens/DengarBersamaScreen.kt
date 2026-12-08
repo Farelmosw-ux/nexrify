@@ -204,6 +204,11 @@ fun DengarBersamaScreen(viewModel: MusicViewModel, onBack: () -> Unit) {
             }
         }
 
+        // Umpan balik instan saat membuat / bergabung ke ruang (server butuh beberapa saat).
+        if (busy) LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).statusBarsPadding(),
+            color = colors.textPrimary, trackColor = Color.Transparent
+        )
         if (showCreate) CreateRoomSheet(
             onDismiss = { showCreate = false },
             onCreate = { name, desc, max, listed, ctl, req ->
@@ -918,6 +923,8 @@ private fun InviteSheet(room: MubarRoom, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val link = roomLink(room.joinCode)
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
     val qr = remember(room.joinCode) { QrCode.bitmap(link, 640) }
     NexModalSheet(onDismissRequest = onDismiss, containerColor = colors.background, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScrollCompat().padding(horizontal = 20.dp).padding(bottom = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -940,9 +947,27 @@ private fun InviteSheet(room: MubarRoom, onDismiss: () -> Unit) {
             }, Modifier.fillMaxWidth(), primary = false, height = 52.dp)
             Spacer(Modifier.height(10.dp))
             NexGlassButton(tt("Kirim ke Obrolan Umum", "Send to Global Chat"), {
-                ChatManager.getInstance().send(tt0("Gabung ruang Dengar Bersama \"${room.name}\": $link (kode ${prettyCode(room.joinCode)})", "Join my Listen Together room \"${room.name}\": $link (code ${prettyCode(room.joinCode)})"), null)
-                NexNotifier.success(now("Undangan dikirim ke Obrolan Umum", "Invite sent to Global Chat"), currentStrings().mubarTitle)
-                onDismiss()
+                if (!sharing) {
+                    sharing = true
+                    scope.launch {
+                        try {
+                            ChatManager.getInstance().shareRoom()
+                            NexNotifier.success(now("Kartu ruang dikirim ke Obrolan Umum", "Room card sent to Global Chat"), currentStrings().mubarTitle)
+                            onDismiss()
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Throwable) {
+                            val code = (e as? AccountError)?.code
+                            NexNotifier.warning(
+                                when (code) {
+                                    "forbidden" -> now("Hanya host yang bisa membagikan ruang privat", "Only the host can share a private room")
+                                    "chat_banned" -> now("Kamu dibatasi mengirim di Obrolan Umum", "You're restricted from posting in Global Chat")
+                                    "rate_limited" -> now("Terlalu sering, coba lagi sebentar", "Too many attempts, try again shortly")
+                                    else -> now("Gagal membagikan ruang. Coba lagi.", "Couldn't share the room. Try again.")
+                                }, currentStrings().mubarTitle
+                            )
+                        } finally { sharing = false }
+                    }
+                }
             }, Modifier.fillMaxWidth(), primary = false, height = 52.dp)
         }
     }
