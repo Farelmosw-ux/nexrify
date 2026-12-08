@@ -401,6 +401,8 @@ fun ChatBubble(
                 }
                 if (msg.deleted) {
                     Text(S.chatDeletedMsg, fontSize = 13.sp, fontStyle = FontStyle.Italic, color = colors.textMuted)
+                } else if (msg.room != null) {
+                    RoomShareCard(msg.room, mine)
                 } else if (msg.poll != null) {
                     PollCard(msg, extras.myVote, extras.onVote, mine)
                 } else if (msg.voice != null) {
