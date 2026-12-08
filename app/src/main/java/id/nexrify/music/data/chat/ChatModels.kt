@@ -30,8 +30,13 @@ data class ChatMessage(
     val image: DmImage? = null,
     val call: DmCall? = null,
     val onceText: Boolean = false,
-    val onceViewed: Boolean = false
+    val onceViewed: Boolean = false,
+    /** Kartu undangan ruang Dengar Bersama (dibagikan ke Obrolan Umum). */
+    val room: ChatRoomCard? = null
 )
+
+/** Kartu ruang Dengar Bersama di chat. Datanya dibuat server dari keadaan ruang saat dibagikan. */
+data class ChatRoomCard(val joinCode: String, val name: String, val title: String, val artist: String, val thumb: String, val host: String, val listeners: Int)
 
 /** Catatan panggilan suara di percakapan. [status]: ended, missed, atau declined; [dur] dalam detik. */
 data class DmCall(val status: String, val dur: Long)
