@@ -17,7 +17,10 @@ import id.nexrify.music.data.poster.PosterRenderer
 import id.nexrify.music.data.poster.PosterState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -63,11 +66,30 @@ fun PosterPreview(request: PosterRequest, drag: PosterDrag, width: Int, hdWidth:
     var hd by remember { mutableStateOf<Pair<PosterRequest, ImageBitmap>?>(null) }
     var layers by remember { mutableStateOf<Layers?>(null) }
 
+    // Nomor urut render. Hasil render yang lebih lama tidak boleh menimpa frame yang lebih baru.
+    // seq[0] = nomor render terakhir yang dimulai, seq[1] = nomor render yang sedang tampil (hanya diakses di thread utama).
+    val seq = remember { IntArray(2) }
+
     // Satu render dalam satu waktu; permintaan yang menumpuk dilewati, hanya yang terbaru digambar.
     LaunchedEffect(width) {
         snapshotFlow { latest }.conflate().collect { r ->
-            frame = r to withContext(Dispatchers.Default) { r.render(width).asImageBitmap() }
+            val n = ++seq[0]
+            val img = withContext(Dispatchers.Default) { r.render(width).asImageBitmap() }
+            if (n > seq[1]) { seq[1] = n; frame = r to img }
         }
+    }
+    // Jalur cepat untuk tombol Suka (love): begitu status like berubah, langsung digambar tanpa menunggu
+    // render yang sedang berjalan selesai (dulu love di poster telat sekitar 0,3-0,6 dtk dari love di player).
+    LaunchedEffect(width) {
+        snapshotFlow { latest.st.likedIds to latest.tracks.map { it.id } }
+            .distinctUntilChanged()
+            .drop(1)
+            .collectLatest {
+                val r = latest
+                val n = ++seq[0]
+                val img = withContext(Dispatchers.Default) { r.render(width).asImageBitmap() }
+                if (n > seq[1]) { seq[1] = n; frame = r to img }
+            }
     }
     // Setelah diam sebentar, ganti dengan versi tajam (HD).
     if (hdWidth != null) LaunchedEffect(request, drag.id) {
