@@ -191,6 +191,7 @@ class Strings(val english: Boolean) {
     val importMatched get() = t("Cocok", "Matched")
     val importMissing get() = t("Tidak ditemukan", "Not found")
     val importPreparing get() = t("Membaca playlist…", "Reading playlist…")
+    val importSaving get() = t("Menyimpan playlist…", "Saving playlist…")
     val importRetrying get() = t("Mencoba lagi yang belum ketemu…", "Retrying the ones not found…")
     val importMissingHint get() = t("Bisa kamu cari manual lalu tambahkan ke playlist.", "You can search for them manually and add them to the playlist.")
     val namePlaylist get() = t("Kasih nama playlist", "Name your playlist")
