@@ -370,7 +370,7 @@ object PosterRenderer {
         c.drawText(TextUtils.ellipsize(t.artist, tp, cs - 26f, TextUtils.TruncateAt.END).toString(), l + mg, y + 16f, tp)
 
         // Tombol Like (Merah menyala jika aktif, outline jika belum)
-        val isLiked = t.isFavorite || t.id in st.likedIds
+        val isLiked = t.id in st.likedIds
         tp.alpha = 255; tp.textSize = 17f; tp.textAlign = Paint.Align.RIGHT
         tp.color = if (isLiked) 0xFFFF3B30.toInt() else tc
         c.drawText(if (isLiked) "♥" else "♡", l + w - mg, y + 6f, tp)
