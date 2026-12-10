@@ -263,7 +263,7 @@ fun StickerStudioScreen(onBack: () -> Unit) {
                             } else {
                                 LazyVerticalGrid(
                                     columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(),
-                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+                                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     items(exItems, key = { it.sticker.id }) { r -> StickerCell(r.thumbUrl, false) { remoteDetail = r } }
@@ -287,7 +287,7 @@ fun StickerStudioScreen(onBack: () -> Unit) {
                         TAB_PACKS -> {
                             val open = lib.packs.firstOrNull { it.id == openPackId }
                             if (open == null) {
-                                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     item { NexGlassButton(tx("Buat pack baru", "New pack"), { newPackDialog = true }, Modifier.fillMaxWidth(), primary = false, height = 46.dp) }
                                     if (myPacks.isEmpty()) item { InfoPanel(NexIcons.Group, tx("Belum ada sticker pack.", "No sticker packs yet.")) }
                                     items(myPacks, key = { it.id }) { p ->
@@ -335,7 +335,7 @@ fun StickerStudioScreen(onBack: () -> Unit) {
 @Composable
 private fun StudioHome(mineCount: Int, savedCount: Int, packCount: Int, onCreate: () -> Unit, onGo: (Int) -> Unit) {
     val colors = NexrifyAppTheme.colors
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.fillMaxWidth().nexGlass(RoundedCornerShape(24.dp), GlassLevel.Regular).padding(20.dp)) {
             Text(tx("Buat sticker langsung di Nexrify", "Make stickers right in Nexrify"), color = colors.textPrimary, style = Typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -376,7 +376,7 @@ private fun LocalGrid(
     }
     LazyVerticalGrid(
         columns = GridCells.Fixed(3), modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(list, key = { it.id }) { s -> StickerCell(store.fileOf(s), s.id in lib.favorites) { onOpen(s) } }
