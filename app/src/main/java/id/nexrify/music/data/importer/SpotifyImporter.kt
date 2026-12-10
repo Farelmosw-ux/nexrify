@@ -256,7 +256,10 @@ object SpotifyImporter {
         repo: MusicRepository,
         link: String,
         onMeta: (Meta) -> Unit = {},
-        onProgress: (done: Int, total: Int, current: String, matched: Int) -> Unit = { _, _, _, _ -> }
+        onProgress: (done: Int, total: Int, current: String, matched: Int) -> Unit = { _, _, _, _ -> },
+        /** Putaran pertama selesai; [missing] = jumlah lagu yang masuk putaran kedua (bisa 0). */
+        onRetryStart: (missing: Int) -> Unit = {},
+        onRetryProgress: (done: Int, total: Int, current: String, matched: Int) -> Unit = { _, _, _, _ -> }
     ): ImportResult {
         val id = parsePlaylistId(link) ?: throw ImportException("Link playlist Spotify tidak valid")
         val pl = fetchPlaylist(id)
@@ -280,15 +283,18 @@ object SpotifyImporter {
 
         // Putaran kedua: hanya yang belum ketemu, lebih longgar.
         val missingIdx = results.indices.filter { results[it] == null }
+        onRetryStart(missingIdx.size)
         if (missingIdx.isNotEmpty()) {
+            val retryDone = AtomicInteger(0)
+            val retryGate = Semaphore(6)
             val second = coroutineScope {
                 missingIdx.map { i ->
                     async(Dispatchers.IO) {
-                        gate.withPermit {
+                        retryGate.withPermit {
                             val sp = pl.tracks[i]
                             val m = matchTrackRelaxed(repo, sp)
                             if (m != null) hit.incrementAndGet()
-                            onProgress(total, total, "↻ " + (sp.artist + " - " + sp.title).trim(' ', '-'), hit.get())
+                            onRetryProgress(retryDone.incrementAndGet(), missingIdx.size, (sp.artist + " - " + sp.title).trim(' ', '-'), hit.get())
                             i to m
                         }
                     }
