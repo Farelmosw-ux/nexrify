@@ -17,9 +17,14 @@ class NexrifyApplication : Application(), ImageLoaderFactory, androidx.lifecycle
     /** ViewModel musik dipegang di level aplikasi: tetap hidup selama pemutaran jalan, walau Activity ditutup. */
     override val viewModelStore: androidx.lifecycle.ViewModelStore = androidx.lifecycle.ViewModelStore()
 
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(base)
+        // Paling awal, sebelum ContentProvider dibuat, supaya crash saat startup pun tercatat dan terkirim.
+        id.nexrify.music.util.CrashReporter.install(base)
+    }
+
     override fun onCreate() {
         super.onCreate()
-        id.nexrify.music.util.CrashReporter.install(this)
         AuthManager.init(this)
         id.nexrify.music.data.account.AccountManager.init(this)
         id.nexrify.music.data.account.AccountSync.init(this).startWatching()
