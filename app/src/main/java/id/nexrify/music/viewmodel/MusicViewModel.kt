@@ -452,7 +452,9 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val q = synchronized(playlistQueue) { playlistQueue.toList() }
         val playable = q.indices.filter { it != currentIndex && offline.isDownloaded(q[it].id) }
         if (playable.isEmpty()) return -1
-        return playable.lastOrNull { it < currentIndex } ?: playable.last()
+        playable.lastOrNull { it < currentIndex }?.let { return it }
+        // Lagu pertama: berputar ke lagu terakhir hanya saat Ulangi Semua.
+        return if (_repeatMode.value == Player.REPEAT_MODE_ALL) playable.last() else -1
     }
     val offlineTracks = offline.offlineTracks
     val downloads = offline.downloads
@@ -541,6 +543,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Tambahkan lagu ke akhir antrian (dilewati kalau sudah ada). */
     fun addToQueue(track: Track) {
+        // Di ruang Dengar Bersama antrean diatur server; antrean lokal tidak boleh diubah diam-diam.
+        if (mubarBlocked()) return
         if (_currentTrack.value == null || synchronized(playlistQueue) { playlistQueue.isEmpty() }) {
             playTrackFromSearch(track)
             return
@@ -614,12 +618,17 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     }
     private var searchJob: Job? = null
     private var pendingTrackToPlay: Track? = null
+    /** Posisi awal milik [pendingTrackToPlay], supaya lagu yang dilanjutkan tidak mulai dari 0:00 saat pemutar baru terhubung. */
+    private var pendingStartPositionMs = 0L
+    private var pendingFromAutoAdvance = false
     /** Percobaan pulih untuk lagu yang sedang diputar (URL kedaluwarsa / koneksi putus). Direset saat suara benar-benar jalan. */
     private var streamRetries = 0
     /** Penanda generasi: bertambah tiap playTrack(), supaya hasil/aba-aba dari lagu lama tidak menimpa lagu yang baru dipilih. */
     @Volatile private var playGen = 0L
     /** True selama lagu baru sedang disiapkan (URL stream dicari). Event selesai/error dari lagu lama di saat ini harus diabaikan. */
     @Volatile private var resolvingTrack = false
+    /** Pengguna menekan jeda selagi lagu baru masih disiapkan: lagu dimuat tapi tidak langsung diputar. */
+    @Volatile private var pauseRequestedWhileResolving = false
 
     /**
      * Event pemutar yang bukan milik lagu yang sekarang dipilih (sisa lagu lama saat lagu baru masih disiapkan).
@@ -630,13 +639,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      *  - Dipilih langsung oleh pengguna: tetap di lagu itu, tampilkan status asli, tombol putar = coba lagi.
      *  - Datang dari autoplay/antrean otomatis: lanjut ke lagu berikutnya, tapi pengguna diberi tahu lagu mana yang dilewati.
      */
-    private fun reportUnplayable(track: Track) {
+    private fun reportUnplayable(track: Track, countError: Boolean = true) {
         val st = id.nexrify.music.i18n.currentStrings()
         _isLoadingTrack.value = false
         _isPlaying.value = false
         val nextTrack = synchronized(playlistQueue) { playlistQueue.getOrNull(currentIndex + 1) }
         if (playedFromAuto && nextTrack != null && consecutiveErrors < 3) {
-            consecutiveErrors++
+            // onPlayerError sudah menghitung error ini sendiri; jangan dihitung dua kali.
+            if (countError) consecutiveErrors++
             id.nexrify.music.ui.components.NexNotifier.warning(st.trackUnavailableSkipped(track.title, nextTrack.title), st.trackUnavailableTitle)
             skipNext(fromAuto = true)
         } else {
@@ -734,7 +744,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private fun saveSnapshot() {
         val track = _currentTrack.value ?: return
         val queue = synchronized(playlistQueue) { playlistQueue.toList() }.ifEmpty { listOf(track) }
-        val index = queue.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: currentIndex.coerceIn(0, queue.lastIndex)
+        // Utamakan indeks yang sedang aktif: playlist bisa berisi lagu yang sama dua kali, dan pencarian ID saja akan
+        // menunjuk salinan pertama sehingga posisi antrean melompat saat aplikasi dibuka lagi.
+        val index = currentIndex.takeIf { it in queue.indices && queue[it].id == track.id }
+            ?: queue.indexOfFirst { it.id == track.id }.takeIf { it >= 0 }
+            ?: currentIndex.coerceIn(0, queue.lastIndex)
         playbackStore.save(
             id.nexrify.music.data.playback.PlaybackStateStore.Snapshot(
                 queue = queue,
@@ -821,7 +835,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 mediaController = controllerFuture?.get()
                 pendingTrackToPlay?.let { pending ->
                     pendingTrackToPlay = null
-                    playTrack(pending)
+                    val startAt = pendingStartPositionMs
+                    val fromAuto = pendingFromAutoAdvance
+                    pendingStartPositionMs = 0L
+                    pendingFromAutoAdvance = false
+                    playTrack(pending, startPositionMs = startAt, fromAutoAdvance = fromAuto)
                 }
                 mediaController?.addListener(object : Player.Listener {
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -955,7 +973,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         streamRetries = 0
                         _isLoadingTrack.value = false
                         _isPlaying.value = false
-                        failing?.let { reportUnplayable(it) } ?: skipNext(fromAuto = true)
+                        failing?.let { reportUnplayable(it, countError = false) } ?: skipNext(fromAuto = true)
                     }
                 })
                 // The service can outlive the Activity after it is swiped from Recents.
@@ -1019,6 +1037,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     private var isSeeking = false
     private var lastSeekTimestamp = 0L
+    /** Batas "Sebelumnya" = ulang lagu dari awal (lebih dari ini) vs pindah ke lagu sebelumnya. */
+    private val RESTART_THRESHOLD_MS = 3_000L
 
     private fun startProgressTracking() {
         progressJob?.cancel()
@@ -1475,6 +1495,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         shufflePlayed.add(track.id)
         val gen = ++playGen
         resolvingTrack = true
+        // Pilihan lagu baru selalu berarti "putar"; permintaan jeda untuk lagu sebelumnya tidak berlaku lagi.
+        pauseRequestedWhileResolving = false
         streamRetries = 0
         playJob = viewModelScope.launch {
           try {
@@ -1563,10 +1585,19 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
                     controller.setMediaItem(mediaItemBuilder.build(), startPositionMs)
                     controller.prepare()
-                    controller.play()
+                    if (pauseRequestedWhileResolving) {
+                        // Jeda ditekan saat loading: siapkan lagu di posisinya, tunggu pengguna menekan putar.
+                        controller.playWhenReady = false
+                        pauseRequestedWhileResolving = false
+                        _isPlaying.value = false
+                    } else {
+                        controller.play()
+                    }
                     if (gen == playGen) resolvingTrack = false
                 } else {
                     pendingTrackToPlay = updatedTrack
+                    pendingStartPositionMs = startPositionMs
+                    pendingFromAutoAdvance = fromAutoAdvance
                 }
 
                 // Pre-fetch next track in background for instantaneous next play!
@@ -1602,8 +1633,16 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             playTrack(failed)
             return
         }
-        // Lagu baru masih disiapkan: pemutar masih memegang lagu lama, jangan dihidupkan.
-        if (resolvingTrack) return
+        // Lagu baru masih disiapkan: pemutar masih memegang lagu lama, jadi jangan dihidupkan. Tombol ini dicatat sebagai
+        // permintaan jeda/lanjut untuk lagu yang sedang dimuat (dulu diabaikan, lalu lagu tetap diputar begitu siap).
+        if (resolvingTrack) {
+            pauseRequestedWhileResolving = !pauseRequestedWhileResolving
+            if (pauseRequestedWhileResolving) {
+                mediaController?.pause()
+                _isPlaying.value = false
+            }
+            return
+        }
         mediaController?.let { controller ->
             if (controller.isPlaying) {
                 controller.pause()
@@ -1712,6 +1751,13 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun skipPrevious() {
         if (mubarBlocked()) return
         if (playlistQueue.isEmpty()) return
+        // Perilaku standar pemutar musik: kalau lagu sudah berjalan lebih dari 3 detik, "Sebelumnya" mengulang lagu ini dari awal.
+        val position = mediaController?.currentPosition ?: _playbackPosition.value
+        if (!resolvingTrack && mediaController?.currentMediaItem != null && position > RESTART_THRESHOLD_MS) {
+            restartCurrentTrack()
+            return
+        }
+        val repeatAll = _repeatMode.value == Player.REPEAT_MODE_ALL
         val prevIndex = if (!network.isOnline()) {
             prevOfflineIndex()
         } else if (_isShuffle.value) {
@@ -1725,13 +1771,36 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             found
         } else if (currentIndex - 1 >= 0) {
             currentIndex - 1
-        } else {
+        } else if (repeatAll) {
+            // Hanya saat Ulangi Semua lagu pertama boleh berputar ke lagu terakhir.
             playlistQueue.size - 1
+        } else {
+            -1
         }
-        if (prevIndex < 0) return
+        if (prevIndex !in 0 until playlistQueue.size) {
+            // Tidak ada lagu sebelumnya (lagu pertama, atau riwayat acak kosong): ulang lagu ini, jangan loncat ke lagu lain.
+            restartCurrentTrack()
+            return
+        }
         currentIndex = prevIndex
         suppressHistory = true
         playTrack(playlistQueue[prevIndex])
+    }
+
+    /** Kembali ke awal lagu yang sedang diputar tanpa mengubah status putar/jeda. */
+    private fun restartCurrentTrack() {
+        if (resolvingTrack) return
+        if (restoredPending && mediaController?.currentMediaItem == null) {
+            restoredPositionMs = 0L
+            _playbackPosition.value = 0L
+            saveSnapshot()
+            return
+        }
+        val controller = mediaController ?: return
+        _playbackPosition.value = 0L
+        lastSeekTimestamp = System.currentTimeMillis()
+        isSeeking = true
+        controller.seekTo(0L)
     }
 
     fun toggleShuffle() {
