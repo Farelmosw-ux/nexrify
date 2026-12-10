@@ -40,6 +40,7 @@ import id.nexrify.music.data.playlist.Playlist
 import id.nexrify.music.data.poster.*
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.icons.NexIcons
+import id.nexrify.music.ui.components.LocalContentBottomInset
 import id.nexrify.music.ui.components.PosterDrag
 import id.nexrify.music.ui.components.PosterPreview
 import id.nexrify.music.ui.components.PosterRequest
@@ -156,7 +157,7 @@ fun PosterScreen(playlist: Playlist, initial: List<Track> = playlist.tracks.take
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(NexIcons.ArrowBack, null, tint = colors.textPrimary) }
             Text(tx("Poster lagu", "Song poster"), style = Typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, modifier = Modifier.weight(1f))
-            TextButton(onClick = { st = PosterState(); photo = null; cutout = null }) { Text(tx("Atur ulang", "Reset"), color = colors.textMuted) }
+            TextButton(onClick = { st = PosterState(likedIds = picked.filter { it.isFavorite }.map { it.id }.toSet()); photo = null; cutout = null }) { Text(tx("Atur ulang", "Reset"), color = colors.textMuted) }
             TextButton(onClick = { export(true) }) { Text(tx("Bagikan", "Share"), color = colors.textPrimary) }
             Button(
                 onClick = { export(false) }, enabled = !busy,
@@ -213,7 +214,12 @@ fun PosterScreen(playlist: Playlist, initial: List<Track> = playlist.tracks.take
             items(tabs.size) { i -> PChip(tabs[i], tab == i) { tab = i } }
         }
         
-        Column(Modifier.fillMaxWidth().height(290.dp).verticalScroll(rememberScrollState()).padding(16.dp)) {
+        // Gaya Glass: navbar melayang menutupi dasar layar, jadi panel diberi ruang setinggi navbar.
+        val navInset = LocalContentBottomInset.current
+        Column(
+            Modifier.fillMaxWidth().height(290.dp + navInset).verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + navInset)
+        ) {
             when (tab) {
                 0 -> {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -345,7 +351,10 @@ fun PosterScreen(playlist: Playlist, initial: List<Track> = playlist.tracks.take
                         PLabel(tx("Tambah dari playlist", "Add from playlist"))
                         rest.forEach { t ->
                             Text("+  ${t.title} · ${t.artist}", color = colors.textPrimary, maxLines = 1, style = Typography.bodyMedium,
-                                modifier = Modifier.fillMaxWidth().clickable { picked = picked + t }.padding(vertical = 8.dp))
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    picked = picked + t
+                                    if (t.isFavorite) st = st.copy(likedIds = st.likedIds + t.id)
+                                }.padding(vertical = 8.dp))
                         }
                     } else if (picked.size >= MAX_SONGS) {
                         Text(tx("Maksimal $MAX_SONGS lagu.", "Up to $MAX_SONGS songs."), color = colors.textMuted, style = Typography.bodyMedium)
@@ -433,7 +442,7 @@ fun PosterSongPicker(playlist: Playlist, onBack: () -> Unit, onNext: (List<Track
             enabled = chosen.isNotEmpty(),
             colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.background),
             shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth().padding(16.dp).height(50.dp)
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + LocalContentBottomInset.current).height(50.dp)
         ) { Text(tx("Lanjut", "Next"), fontWeight = FontWeight.Bold) }
     }
 }
