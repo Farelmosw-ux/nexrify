@@ -256,16 +256,15 @@ fun FullPlayerSheet(
 
                 // Volume sistem (STREAM_MUSIC) untuk slider volume di kartu poster; ikut berubah saat tombol volume HP ditekan.
                 val audioManager = remember { context.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
-                var posterVolume by remember { mutableStateOf(0.7f) }
+                fun readPosterVolume(): Float {
+                    val mx = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                    return audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / mx
+                }
+                var posterVolume by remember { mutableStateOf(readPosterVolume()) }
                 var volumeDragging by remember { mutableStateOf(false) }
-                LaunchedEffect(audioManager) {
-                    while (true) {
-                        if (!volumeDragging) {
-                            val mx = audioManager.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                            posterVolume = audioManager.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toFloat() / mx
-                        }
-                        kotlinx.coroutines.delay(400)
-                    }
+                // Ikut tombol volume HP lewat event perubahan volume, bukan polling tiap 400 ms.
+                ObserveMusicVolume {
+                    if (!volumeDragging) posterVolume = readPosterVolume()
                 }
                 // Nilai terbaru untuk penangan sentuh (blok pointerInput tidak dibuat ulang tiap recompose).
                 val curDur by rememberUpdatedState(effectiveDur)
