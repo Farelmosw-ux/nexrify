@@ -104,6 +104,11 @@ fun LibraryScreen(
 
     // Tombol kembali sistem/gesture saat di dalam playlist: tutup detail playlist saja, tetap di Library (tidak lompat ke Home).
     BackHandler(enabled = selectedPlaylistId != null) { selectedPlaylistId = null }
+    // Picker dan editor poster: sembunyikan mini player yang menutupi daftar dan panel pengaturan.
+    androidx.compose.runtime.DisposableEffect(posterStep != 0) {
+        id.nexrify.music.ui.components.PlayerChrome.hideMiniPlayer.value = posterStep != 0
+        onDispose { id.nexrify.music.ui.components.PlayerChrome.hideMiniPlayer.value = false }
+    }
 
     Column(
         modifier = modifier
