@@ -20,6 +20,11 @@ import kotlin.random.Random
 
 /** Menggambar poster ke Bitmap. Koordinat kerja 540x960, otomatis diskalakan ke lebar keluaran. */
 object PosterRenderer {
+    /** ALL = poster utuh. BELOW/CARD/ABOVE = lapisan terpisah supaya kartu bisa digeser tanpa menggambar ulang. */
+    enum class Part { ALL, BELOW, CARD, ABOVE }
+    /** Ruang ekstra di sekeliling lapisan CARD agar kartu yang sebagian di luar layar tidak terpotong. */
+    const val PAD = 300f
+
     const val BW = 540f
     const val BH = 960f
     const val CW = 196f
@@ -85,13 +90,18 @@ object PosterRenderer {
     fun render(
         st: PosterState, tracks: List<Track>, covers: List<Bitmap?>,
         photo: Bitmap?, cutout: Bitmap?, outW: Int, brand: String = "Nexrify",
-        selectedId: String? = null, showBrandFooter: Boolean = true, isPlaying: Boolean = true
+        selectedId: String? = null, showBrandFooter: Boolean = true, isPlaying: Boolean = true,
+        part: Part = Part.ALL, moving: Int = -1
     ): Bitmap {
         val k = outW / BW
         val outH = (BH * k).toInt()
-        val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val pad = if (part == Part.CARD) PAD else 0f
+        val bmp = Bitmap.createBitmap(outW + (pad * 2 * k).toInt(), outH + (pad * 2 * k).toInt(), Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         c.scale(k, k)
+        c.translate(pad, pad)
+        val base = part == Part.ALL || part == Part.BELOW
+        val front = part == Part.ALL || part == Part.ABOVE
         val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
         val dominant = extractDominantColor(covers.firstOrNull())
@@ -102,25 +112,33 @@ object PosterRenderer {
         )
         val inner = mix(dominant, .42f)
         val outer = mix(dominant, .06f)
-        p.shader = RadialGradient(270f, 420f, 680f, inner, outer, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, BW, BH, p); p.shader = null
+        if (base) {
+            p.shader = RadialGradient(270f, 420f, 680f, inner, outer, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, BW, BH, p); p.shader = null
 
-        if (photo != null) drawLayer(c, softBlur(photo, st.bgBlur), photo.width, photo.height, st)
-        c.drawColor(al(Color.BLACK, st.dim / 100f))
-        p.shader = RadialGradient(270f, 160f, 520f, al(Color.WHITE, st.mainLight / 100f * .32f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
-        c.drawRect(0f, 0f, BW, BH, p); p.shader = null
+            if (photo != null) drawLayer(c, softBlur(photo, st.bgBlur), photo.width, photo.height, st)
+            c.drawColor(al(Color.BLACK, st.dim / 100f))
+            p.shader = RadialGradient(270f, 160f, 520f, al(Color.WHITE, st.mainLight / 100f * .32f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            c.drawRect(0f, 0f, BW, BH, p); p.shader = null
+        }
 
         layout(st, tracks).forEachIndexed { i, pl ->
-            drawCard(c, st, tracks[i], covers.getOrNull(i), pl, i, dominant, isPlaying)
+            val wanted = when (part) {
+                Part.ALL -> true
+                Part.BELOW -> i < moving
+                Part.CARD -> i == moving
+                Part.ABOVE -> i > moving
+            }
+            if (wanted) drawCard(c, st, tracks[i], covers.getOrNull(i), pl, i, dominant, isPlaying)
         }
-        if (cutout != null && st.subjectInFront) drawLayer(c, cutout, cutout.width, cutout.height, st)
+        if (front && cutout != null && st.subjectInFront) drawLayer(c, cutout, cutout.width, cutout.height, st)
 
         // Lirik Sinkron Melayang bergaya TikTok / Auralys di atas layer subjek/kartu
-        if (st.showLyricsOnPoster && !st.activeLyricLine.isNullOrBlank()) {
+        if (front && st.showLyricsOnPoster && !st.activeLyricLine.isNullOrBlank()) {
             drawFloatingLyrics(c, st.activeLyricLine, st.activeLyricTranslation, dominant)
         }
 
-        if (selectedId != null) {
+        if (selectedId != null && (part == Part.ALL || (part == Part.CARD && tracks.getOrNull(moving)?.id == selectedId))) {
             val idx = tracks.indexOfFirst { it.id == selectedId }
             if (idx >= 0) {
                 val pl = layout(st, tracks)[idx]
@@ -135,21 +153,22 @@ object PosterRenderer {
 
         val raw = Canvas(bmp)
         val full = Rect(0, 0, outW, outH)
-        if (st.bloom > 0) {
+        if (part == Part.ALL && st.bloom > 0) {
             val small = Bitmap.createScaledBitmap(bmp, max(1, outW / 8), max(1, outH / 8), true)
             val bp = Paint(Paint.FILTER_BITMAP_FLAG)
             bp.alpha = (st.bloom * 1.8f).toInt().coerceAtMost(255)
             bp.xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
             raw.drawBitmap(small, null, full, bp)
         }
-        if (st.grain > 0) {
+        if (base && st.grain > 0) {
             val gp = Paint()
             gp.shader = BitmapShader(noise, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            gp.shader.setLocalMatrix(Matrix().apply { setScale(outW / 1080f * 1.5f, outW / 1080f * 1.5f) })
             gp.alpha = (st.grain / 100f * .35f * 255).toInt()
             gp.xfermode = PorterDuffXfermode(PorterDuff.Mode.OVERLAY)
             raw.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), gp)
         }
-        if (st.lens > 0) {
+        if (base && st.lens > 0) {
             val vp = Paint()
             vp.shader = RadialGradient(
                 outW / 2f, outH / 2f, outH * .7f,
@@ -159,7 +178,7 @@ object PosterRenderer {
             raw.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), vp)
         }
 
-        if (showBrandFooter) {
+        if (front && showBrandFooter) {
             val ix = BW / 2 - 80; val iy = 882f; val isz = 36f; val k2 = isz / 108f
             p.style = Paint.Style.FILL; p.color = Color.BLACK; c.drawRoundRect(RectF(ix, iy, ix + isz, iy + isz), 9f, 9f, p)
             p.style = Paint.Style.STROKE; p.color = Color.WHITE; p.strokeCap = Paint.Cap.ROUND
@@ -231,9 +250,15 @@ object PosterRenderer {
 
     private fun softBlur(src: Bitmap, amount: Int): Bitmap {
         if (amount <= 0) return src
+        // Perkecil dan perbesar bertahap (x2) supaya blur halus, tidak kotak-kotak.
         val f = 1f + amount * .15f
-        val small = Bitmap.createScaledBitmap(src, max(1, (src.width / f).toInt()), max(1, (src.height / f).toInt()), true)
-        return Bitmap.createScaledBitmap(small, src.width, src.height, true)
+        val tw = max(1, (src.width / f).toInt())
+        val th = max(1, (src.height / f).toInt())
+        var b = src
+        while (b.width / 2 > tw && b.height / 2 > th) b = Bitmap.createScaledBitmap(b, b.width / 2, b.height / 2, true)
+        b = Bitmap.createScaledBitmap(b, tw, th, true)
+        while (b.width * 2 < src.width) b = Bitmap.createScaledBitmap(b, b.width * 2, b.height * 2, true)
+        return Bitmap.createScaledBitmap(b, src.width, src.height, true)
     }
 
     /** Foto latar atau cutout: dipasang dengan skala, geser, putar, dan cermin yang sama. */
