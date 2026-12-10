@@ -170,7 +170,7 @@ fun DonateScreen(onBack: () -> Unit) {
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.border))
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp)) {
             // ---- ajakan donasi ----
             item {
                 val shape = RoundedCornerShape(24.dp)
