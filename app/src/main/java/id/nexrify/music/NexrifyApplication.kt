@@ -25,6 +25,9 @@ class NexrifyApplication : Application(), ImageLoaderFactory, androidx.lifecycle
 
     override fun onCreate() {
         super.onCreate()
+        // Harus pertama: CallManager.init (saluran notifikasi) dan beberapa manajer lain memanggil currentStrings()
+        // yang membaca SettingsManager. Dulu init-nya di baris paling bawah, sehingga aplikasi force close saat dibuka.
+        id.nexrify.music.data.settings.SettingsManager.init(this)
         AuthManager.init(this)
         id.nexrify.music.data.account.AccountManager.init(this)
         id.nexrify.music.data.account.AccountSync.init(this).startWatching()
@@ -72,7 +75,6 @@ class NexrifyApplication : Application(), ImageLoaderFactory, androidx.lifecycle
                 id.nexrify.music.data.chat.ChatManager.getInstance().awaitNextNotifCheck()
             }
         }
-        id.nexrify.music.data.settings.SettingsManager.init(this)
         val downloader = NexrifyDownloader.init(this)
         NewPipe.init(downloader)
         // Segarkan nama dan foto akun Google/YouTube tiap aplikasi dibuka
