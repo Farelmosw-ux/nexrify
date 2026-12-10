@@ -117,7 +117,7 @@ fun FullPlayerSheet(
         value = runCatching {
             val req = ImageRequest.Builder(context)
                 .data(track.highResThumbnailUrl)
-                .size(512)
+                .size(1024)
                 .allowHardware(false)
                 .build()
             (context.imageLoader.execute(req) as? SuccessResult)?.drawable?.toBitmap()
@@ -128,7 +128,7 @@ fun FullPlayerSheet(
         if (uri != null) {
             scope.launch {
                 val bmp = runCatching {
-                    val req = ImageRequest.Builder(context).data(uri).size(1280).allowHardware(false).build()
+                    val req = ImageRequest.Builder(context).data(uri).size(2048).allowHardware(false).build()
                     (context.imageLoader.execute(req) as? SuccessResult)?.drawable?.toBitmap()
                 }.getOrNull() ?: return@launch
                 customPhoto = bmp
@@ -292,24 +292,7 @@ fun FullPlayerSheet(
                     )
                 }
 
-                // Render poster real-time (dengan kuantisasi ringan 120ms agar mulus 60fps tanpa lag)
-                val quantizedTick = playbackPositionMs / 120L
-                val posterBitmap by produceState<Bitmap?>(
-                    null, dynamicState, quantizedTick, coverBitmap, customPhoto, customCutout, isPlaying
-                ) {
-                    value = withContext(Dispatchers.Default) {
-                        PosterRenderer.render(
-                            st = dynamicState,
-                            tracks = listOf(track),
-                            covers = listOf(coverBitmap),
-                            photo = customPhoto,
-                            cutout = customCutout,
-                            outW = 540,
-                            showBrandFooter = false,
-                            isPlaying = isPlaying
-                        )
-                    }
-                }
+                val posterDrag = remember(track.id) { PosterDrag() }
 
                 Box(
                     modifier = Modifier
@@ -317,12 +300,13 @@ fun FullPlayerSheet(
                         .background(colors.background),
                     contentAlignment = Alignment.Center
                 ) {
-                    posterBitmap?.let { bmp ->
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "Live Song Poster",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
+                    PosterPreview(
+                        request = PosterRequest(
+                            dynamicState, listOf(track), listOf(coverBitmap), customPhoto, customCutout,
+                            brand = false, isPlaying = isPlaying
+                        ),
+                        drag = posterDrag, width = 810, hdWidth = null,
+                        modifier = Modifier
                                 .fillMaxSize()
                                 .pointerInput(track.id) {
                                     // Satu penangan sentuh: kontrol di kartu (prev, play/pause, next, seek, volume),
@@ -389,29 +373,40 @@ fun FullPlayerSheet(
                                                 else -> {}
                                             }
                                         } else {
-                                            // Bukan kontrol: geser, cubit untuk ukuran, dan putar kartu.
+                                            // Bukan kontrol: satu jari menggeser (tanpa render ulang), dua jari ukuran dan putar.
+                                            val start = livePosterState.adj[track.id] ?: CardAdj()
+                                            var sizeF = start.size.toFloat()
+                                            var rotF = start.rot.toFloat()
+                                            var travel = androidx.compose.ui.geometry.Offset.Zero
+                                            var pinched = false
                                             do {
                                                 val ev = awaitPointerEvent()
                                                 if (ev.changes.any { it.isConsumed }) break
-                                                val zoom = ev.calculateZoom()
-                                                val rotation = ev.calculateRotation()
                                                 val pan = ev.calculatePan()
                                                 val sc = maxOf(size.width / PosterRenderer.BW, size.height / PosterRenderer.BH).coerceAtLeast(0.0001f)
-                                                val curOffset = livePosterState.offsets[track.id] ?: (0f to 0f)
-                                                val curAdj = livePosterState.adj[track.id] ?: CardAdj()
-                                                val nextSize = (curAdj.size * zoom).toInt().coerceIn(55, 165)
-                                                val nextRot = (curAdj.rot + rotation).toInt().coerceIn(-45, 45)
-                                                livePosterState = livePosterState.copy(
-                                                    offsets = livePosterState.offsets + (track.id to (curOffset.first + pan.x / sc to curOffset.second + pan.y / sc)),
-                                                    adj = livePosterState.adj + (track.id to curAdj.copy(size = nextSize, rot = nextRot))
-                                                )
+                                                if (ev.changes.count { it.pressed } > 1) {
+                                                    if (!pinched && posterDrag.id != null && !posterDrag.released) livePosterState = posterDrag.end(livePosterState)
+                                                    pinched = true
+                                                    sizeF = (sizeF * ev.calculateZoom()).coerceIn(55f, 165f)
+                                                    rotF = (rotF + ev.calculateRotation()).coerceIn(-45f, 45f)
+                                                    val o = livePosterState.offsets[track.id] ?: (0f to 0f)
+                                                    livePosterState = livePosterState.copy(
+                                                        offsets = livePosterState.offsets + (track.id to (o.first + pan.x / sc to o.second + pan.y / sc)),
+                                                        adj = livePosterState.adj + (track.id to start.copy(size = sizeF.toInt(), rot = rotF.toInt()))
+                                                    )
+                                                } else if (!pinched) {
+                                                    travel += pan
+                                                    if (posterDrag.id != null && !posterDrag.released) posterDrag.delta += pan / sc
+                                                    else if (travel.getDistance() > slop) { posterDrag.begin(track.id); posterDrag.delta = travel / sc }
+                                                    else continue
+                                                }
                                                 ev.changes.forEach { if (it.positionChanged()) it.consume() }
                                             } while (ev.changes.any { it.pressed })
+                                            if (posterDrag.id != null && !posterDrag.released) livePosterState = posterDrag.end(livePosterState)
                                         }
                                     }
                                 }
-                        )
-                    }
+                    )
 
                     // Gradient bawah agar menyatu dengan panel kontrol pemutar
                     Box(
