@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -41,7 +40,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import id.nexrify.music.ui.icons.NexIcons
 import id.nexrify.music.ui.theme.NexrifyAppTheme
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -59,12 +57,9 @@ fun PlayerVolumeRow(modifier: Modifier = Modifier) {
     var fraction by remember { mutableFloatStateOf(am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol) }
     var pressing by remember { mutableStateOf(false) }
 
-    // Sinkron dengan tombol volume fisik saat jari tidak menyentuh slider.
-    LaunchedEffect(am) {
-        while (true) {
-            if (!pressing) fraction = am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
-            delay(300)
-        }
+    // Sinkron dengan tombol volume fisik saat jari tidak menyentuh slider (berbasis event, bukan polling).
+    ObserveMusicVolume {
+        if (!pressing) fraction = am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol
     }
 
     val thickness by animateDpAsState(
