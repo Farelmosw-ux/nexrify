@@ -14,8 +14,8 @@ android {
         applicationId = "id.nexrify.music"
         minSdk = 26
         targetSdk = 34
-        versionCode = 45
-        versionName = "4.1.1"
+        versionCode = 47
+        versionName = "4.1.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Wajib sertakan armeabi-v7a: banyak HP (Infinix Smart/Hot, Tecno Spark Go, Itel, Samsung A0x, Redmi Go, dll)
@@ -133,6 +133,7 @@ dependencies {
 
     // Potong latar foto untuk Poster lagu (model ikut di APK, jalan offline)
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     // Musik Bareng: QR undangan (pembuat) dan pemindai QR bawaan Google (tanpa izin kamera)
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
