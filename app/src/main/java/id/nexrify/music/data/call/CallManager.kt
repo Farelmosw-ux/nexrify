@@ -574,7 +574,10 @@ class CallManager private constructor(private val context: Context) {
             if (cur <= 1 && max > 2) am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, (max * 0.7f).toInt().coerceAtLeast(2), 0)
         }
         applySpeaker(_speaker.value)
-        runCatching {
+        // Layanan mikrofon hanya dimulai kalau izin mikrofon sudah ada; tanpa izin, Android 14 menolak dan aplikasi crash.
+        val micGranted = ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (micGranted) runCatching {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, CallService::class.java).putExtra("name", _peer.value?.display.orEmpty())
@@ -729,8 +732,9 @@ class CallManager private constructor(private val context: Context) {
 
         fun ensureChannels(context: Context) {
             val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            val str = id.nexrify.music.i18n.currentStrings()
             if (nm.getNotificationChannel(CH_INCOMING) == null) {
-                val ch = NotificationChannel(CH_INCOMING, "Panggilan masuk", NotificationManager.IMPORTANCE_HIGH)
+                val ch = NotificationChannel(CH_INCOMING, str.callChannelIncoming, NotificationManager.IMPORTANCE_HIGH)
                 nm.deleteNotificationChannel("nexrify_call")
                 ch.setSound(
                     android.net.Uri.parse("android.resource://" + context.packageName + "/" + R.raw.ringtone),
@@ -741,8 +745,11 @@ class CallManager private constructor(private val context: Context) {
                 nm.createNotificationChannel(ch)
             }
             if (nm.getNotificationChannel(CH_ONGOING) == null) {
-                nm.createNotificationChannel(NotificationChannel(CH_ONGOING, "Panggilan berlangsung", NotificationManager.IMPORTANCE_LOW))
+                nm.createNotificationChannel(NotificationChannel(CH_ONGOING, str.callChannelOngoing, NotificationManager.IMPORTANCE_LOW))
             }
+            // Nama kanal ikut bahasa aplikasi. Untuk kanal yang sudah ada, Android hanya memperbarui nama (suara/getar tetap).
+            nm.getNotificationChannel(CH_INCOMING)?.let { if (it.name != str.callChannelIncoming) { it.name = str.callChannelIncoming; nm.createNotificationChannel(it) } }
+            nm.getNotificationChannel(CH_ONGOING)?.let { if (it.name != str.callChannelOngoing) { it.name = str.callChannelOngoing; nm.createNotificationChannel(it) } }
         }
     }
 }
