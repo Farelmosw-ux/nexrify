@@ -118,7 +118,7 @@ fun MailboxScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 110.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp)
             ) {
                 items(messages, key = { it.id }) { message ->
                     MailCard(
