@@ -31,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -279,7 +280,12 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val coverUrl: String = "",
         val current: String = "",
         val matchedSoFar: Int = 0,
-        val retrying: Boolean = false
+        val retrying: Boolean = false,
+        /** 0f..1f, tidak pernah mundur. Putaran 1 = 0..90%, putaran 2 = 90..100%. */
+        val progress: Float = 0f,
+        val retryDone: Int = 0,
+        val retryTotal: Int = 0,
+        val saving: Boolean = false
     )
 
     private val _spotifyImport = MutableStateFlow(SpotifyImportState())
@@ -297,9 +303,31 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         _spotifyImport.value = _spotifyImport.value.copy(sourceName = m.name, coverUrl = m.coverUrl, total = m.total)
                     },
                     onProgress = { d, t, cur, hit ->
-                        _spotifyImport.value = _spotifyImport.value.copy(
-                            done = d, total = t, current = cur, matchedSoFar = hit, retrying = cur.startsWith("↻")
-                        )
+                        if (throttle(d >= t)) _spotifyImport.update {
+                            it.copy(
+                                done = maxOf(it.done, d), total = t, current = cur,
+                                matchedSoFar = maxOf(it.matchedSoFar, hit), retrying = false,
+                                progress = maxOf(it.progress, 0.9f * d / t.coerceAtLeast(1))
+                            )
+                        }
+                    },
+                    onRetryStart = { missing ->
+                        _spotifyImport.update {
+                            it.copy(
+                                retrying = missing > 0, retryTotal = missing, retryDone = 0,
+                                progress = if (missing == 0) 1f else maxOf(it.progress, 0.9f),
+                                current = if (missing == 0) it.current else ""
+                            )
+                        }
+                    },
+                    onRetryProgress = { d, t, cur, hit ->
+                        if (throttle(d >= t)) _spotifyImport.update {
+                            it.copy(
+                                retrying = true, retryDone = maxOf(it.retryDone, d), retryTotal = t, current = cur,
+                                matchedSoFar = maxOf(it.matchedSoFar, hit),
+                                progress = maxOf(it.progress, 0.9f + 0.1f * d / t.coerceAtLeast(1))
+                            )
+                        }
                     }
                 )
                 if (res.matched.isEmpty()) {
@@ -307,7 +335,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
                 // Sampul Spotify ikut dibawa; kalau kosong playlist memakai kolase lagu seperti biasa.
-                val pl = playlistManager.createPlaylistWithTracks(res.playlistName, res.matched, res.coverUrl)
+                _spotifyImport.update { it.copy(saving = true, progress = 1f, retrying = false) }
+                // Menulis JSON playlist ke disk tidak boleh di thread utama (penyebab layar macet di 100%).
+                val pl = withContext(Dispatchers.IO) {
+                    playlistManager.createPlaylistWithTracks(res.playlistName, res.matched, res.coverUrl)
+                }
                 _spotifyImport.value = SpotifyImportState(
                     playlistId = pl.id,
                     playlistName = pl.name,
@@ -327,6 +359,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 _spotifyImport.value = SpotifyImportState(error = "Gagal import: " + (e.message ?: "kesalahan jaringan"))
             }
         }
+    }
+
+    private val lastImportEmit = java.util.concurrent.atomic.AtomicLong(0L)
+    /** Batasi pembaruan UI ±8x/detik; [force] untuk langkah terakhir supaya angka akhir tetap muncul. */
+    private fun throttle(force: Boolean): Boolean {
+        val now = android.os.SystemClock.uptimeMillis()
+        val last = lastImportEmit.get()
+        if (!force && now - last < 120) return false
+        return lastImportEmit.compareAndSet(last, now) || force
     }
 
     fun cancelSpotifyImport() { spotifyImportJob?.cancel() }
