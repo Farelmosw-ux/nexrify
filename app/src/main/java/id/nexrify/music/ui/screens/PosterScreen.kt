@@ -40,6 +40,9 @@ import id.nexrify.music.data.playlist.Playlist
 import id.nexrify.music.data.poster.*
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.icons.NexIcons
+import id.nexrify.music.ui.components.PosterDrag
+import id.nexrify.music.ui.components.PosterPreview
+import id.nexrify.music.ui.components.PosterRequest
 import id.nexrify.music.ui.theme.NexrifyAppTheme
 import id.nexrify.music.ui.theme.Typography
 import kotlinx.coroutines.*
@@ -93,26 +96,36 @@ fun PosterScreen(playlist: Playlist, initial: List<Track> = playlist.tracks.take
     var cutout by remember { mutableStateOf<Bitmap?>(null) }
     var cutting by remember { mutableStateOf(false) }
     var cutJob by remember { mutableStateOf<Job?>(null) }
-    var dragId by remember { mutableStateOf<String?>(null) }
+    val drag = remember { PosterDrag() }
     var selectedId by remember { mutableStateOf<String?>(null) }
     fun setAdj(id: String, f: (CardAdj) -> CardAdj) { st = st.copy(adj = st.adj + (id to f(st.adj[id] ?: CardAdj()))) }
     var busy by remember { mutableStateOf(false) }
 
     val covers by produceState(listOf<Bitmap?>(), picked) {
-        value = coroutineScope { picked.map { async { loadBmp(ctx, it.highResThumbnailUrl, 512) } }.awaitAll() }
+        value = coroutineScope { picked.map { async { loadBmp(ctx, it.highResThumbnailUrl, 1024) } }.awaitAll() }
     }
-    val preview by produceState<Bitmap?>(null, st, picked, covers, photo, cutout, selectedId) {
-        value = withContext(Dispatchers.Default) { PosterRenderer.render(st, picked, covers, photo, cutout, 540, selectedId = selectedId) }
+    fun cutBackground(b: Bitmap) {
+        cutJob?.cancel()
+        cutout = null
+        cutting = true
+        cutJob = scope.launch {
+            try {
+                cutout = BackgroundRemover.cut(b)
+                val msg = when {
+                    cutout == null -> tx("Objek tidak terdeteksi di foto", "No subject found in the photo")
+                    BackgroundRemover.lastUsedFallback -> tx("Model HD belum siap, pakai mode dasar. Coba Potong ulang sebentar lagi.", "HD model not ready, used basic mode. Try Cut again shortly.")
+                    else -> null
+                }
+                if (msg != null) Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+            } finally { cutting = false }
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             cutJob?.cancel()
-            val b = loadBmp(ctx, uri, 1600) ?: return@launch
-            photo = b; cutout = null
-            cutting = true
-            cutJob = launch {
-                try { cutout = BackgroundRemover.cut(b) } finally { cutting = false }
-            }
+            val b = loadBmp(ctx, uri, 2560) ?: return@launch
+            photo = b
+            cutBackground(b)
         }
     }
 
@@ -120,8 +133,13 @@ fun PosterScreen(playlist: Playlist, initial: List<Track> = playlist.tracks.take
         if (busy) return
         busy = true
         scope.launch {
-            val bmp = withContext(Dispatchers.Default) { PosterRenderer.render(st, picked, covers, photo, cutout, 1080) }
-            val uri = withContext(Dispatchers.IO) { PosterExport.save(ctx, bmp) }
+            // Coba 4K (2160x3840) dulu; turunkan kalau memori HP tidak cukup.
+            val bmp = withContext(Dispatchers.Default) {
+                listOf(2160, 1440, 1080).firstNotNullOfOrNull { w ->
+                    try { PosterRenderer.render(st, picked, covers, photo, cutout, w) } catch (e: OutOfMemoryError) { null }
+                }
+            }
+            val uri = bmp?.let { withContext(Dispatchers.IO) { PosterExport.save(ctx, it) } }
             busy = false
             if (uri == null) { Toast.makeText(ctx, tx("Gagal menyimpan poster", "Could not save the poster"), Toast.LENGTH_SHORT).show(); return@launch }
             if (share) {
@@ -148,36 +166,33 @@ fun PosterScreen(playlist: Playlist, initial: List<Track> = playlist.tracks.take
         }
 
         Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-            preview?.let { bmp ->
-                Image(
-                    bmp.asImageBitmap(), contentDescription = null,
-                    modifier = Modifier.fillMaxHeight().aspectRatio(9f / 16f).clip(RoundedCornerShape(12.dp))
-                        .pointerInput(Unit) {
-                            detectTapGestures { o ->
+            PosterPreview(
+                request = PosterRequest(st, picked, covers, photo, cutout, selectedId),
+                drag = drag, width = 540, hdWidth = 1080,
+                modifier = Modifier.fillMaxHeight().aspectRatio(9f / 16f).clip(RoundedCornerShape(12.dp))
+                    .pointerInput(Unit) {
+                        detectTapGestures { o ->
+                            val k = PosterRenderer.BW / size.width
+                            selectedId = hitCard(st, picked, o.x * k, o.y * k)
+                            if (selectedId != null) tab = 1
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragStart = { o ->
                                 val k = PosterRenderer.BW / size.width
-                                selectedId = hitCard(st, picked, o.x * k, o.y * k)
-                                if (selectedId != null) tab = 1
+                                val hit = hitCard(st, picked, o.x * k, o.y * k)
+                                if (hit != null) { selectedId = hit; tab = 1; drag.begin(hit) } else drag.clear()
+                            },
+                            onDragEnd = { if (!drag.released) st = drag.end(st) },
+                            onDragCancel = { if (!drag.released) st = drag.end(st) },
+                            onDrag = { ch, amt ->
+                                ch.consume()
+                                if (drag.id != null && !drag.released) drag.delta += amt * (PosterRenderer.BW / size.width)
                             }
-                        }
-                        .pointerInput(Unit) {
-                            detectDragGestures(
-                                onDragStart = { o ->
-                                    val k = PosterRenderer.BW / size.width
-                                    dragId = hitCard(st, picked, o.x * k, o.y * k)
-                                    if (dragId != null) { selectedId = dragId; tab = 1 }
-                                },
-                                onDragEnd = { dragId = null }, onDragCancel = { dragId = null },
-                                onDrag = { ch, amt ->
-                                    ch.consume()
-                                    val id = dragId ?: return@detectDragGestures
-                                    val k = PosterRenderer.BW / size.width
-                                    val cur = st.offsets[id] ?: (0f to 0f)
-                                    st = st.copy(offsets = st.offsets + (id to (cur.first + amt.x * k to cur.second + amt.y * k)))
-                                }
-                            )
-                        }
-                )
-            }
+                        )
+                    }
+            )
             if (cutting) {
                 Row(
                     Modifier.align(Alignment.TopCenter).padding(top = 12.dp).clip(RoundedCornerShape(24.dp))
@@ -204,6 +219,7 @@ fun PosterScreen(playlist: Playlist, initial: List<Track> = playlist.tracks.take
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PChip(if (photo == null) tx("Pilih foto", "Choose photo") else tx("Ganti foto", "Change photo"), false) { picker.launch("image/*") }
                         if (photo != null) PChip(tx("Hapus foto", "Remove photo"), false) { cutJob?.cancel(); photo = null; cutout = null }
+                        if (photo != null && !cutting) PChip(tx("Potong ulang", "Cut again"), false) { photo?.let { cutBackground(it) } }
                     }
                     if (photo != null) {
                         PSlider(tx("Ukuran", "Size"), st.photoScale, 20..200) { st = st.copy(photoScale = it) }
