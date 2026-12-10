@@ -227,7 +227,7 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 }
             } else {
                 val shown = if (tab == 0) all.filter { it.kind == "feature" } else all.filter { it.mine }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 120.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 32.dp)) {
                     if (tab == 1) {
                         item {
                             Row(
