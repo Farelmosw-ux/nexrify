@@ -21,26 +21,39 @@ class NexrifyApplication : Application(), ImageLoaderFactory, androidx.lifecycle
         super.attachBaseContext(base)
         // Paling awal, sebelum ContentProvider dibuat, supaya crash saat startup pun tercatat dan terkirim.
         id.nexrify.music.util.CrashReporter.install(base)
+        // SettingsManager juga paling awal: ContentProvider (FileProvider, dll) dan semua kode lain boleh
+        // membaca bahasa/tema sejak titik ini. Dibungkus supaya kegagalan di sini tidak mematikan aplikasi.
+        runCatching { id.nexrify.music.data.settings.SettingsManager.init(base) }
+            .onFailure { id.nexrify.music.util.CrashReporter.logNonFatal(it) }
+    }
+
+    /** Satu manajer gagal init tidak boleh membuat aplikasi force close saat dibuka; kegagalan dicatat. */
+    private inline fun guard(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Throwable) {
+            id.nexrify.music.util.CrashReporter.logNonFatal(RuntimeException("Init gagal: $name", e))
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
         // Harus pertama: CallManager.init (saluran notifikasi) dan beberapa manajer lain memanggil currentStrings()
         // yang membaca SettingsManager. Dulu init-nya di baris paling bawah, sehingga aplikasi force close saat dibuka.
-        id.nexrify.music.data.settings.SettingsManager.init(this)
-        AuthManager.init(this)
-        id.nexrify.music.data.account.AccountManager.init(this)
-        id.nexrify.music.data.account.AccountSync.init(this).startWatching()
-        id.nexrify.music.data.prayer.MaghribManager.init(this)
-        id.nexrify.music.data.prayer.MaghribReminder.init(this)
-        id.nexrify.music.data.network.NetworkMonitor.init(this)
-        id.nexrify.music.data.download.OfflineManager.init(this)
-        id.nexrify.music.data.update.UpdateManager.init(this)
-        id.nexrify.music.data.mailbox.MailboxManager.init(this)
-        id.nexrify.music.data.chat.ChatManager.init(this)
-        id.nexrify.music.data.chat.DmManager.init(this)
-        id.nexrify.music.data.call.CallManager.init(this)
-        id.nexrify.music.data.notif.NotifCenter.init(this)
+        guard("SettingsManager") { id.nexrify.music.data.settings.SettingsManager.init(this) }
+        guard("AuthManager") { AuthManager.init(this) }
+        guard("AccountManager") { id.nexrify.music.data.account.AccountManager.init(this) }
+        guard("AccountSync") { id.nexrify.music.data.account.AccountSync.init(this).startWatching() }
+        guard("MaghribManager") { id.nexrify.music.data.prayer.MaghribManager.init(this) }
+        guard("MaghribReminder") { id.nexrify.music.data.prayer.MaghribReminder.init(this) }
+        guard("NetworkMonitor") { id.nexrify.music.data.network.NetworkMonitor.init(this) }
+        guard("OfflineManager") { id.nexrify.music.data.download.OfflineManager.init(this) }
+        guard("UpdateManager") { id.nexrify.music.data.update.UpdateManager.init(this) }
+        guard("MailboxManager") { id.nexrify.music.data.mailbox.MailboxManager.init(this) }
+        guard("ChatManager") { id.nexrify.music.data.chat.ChatManager.init(this) }
+        guard("DmManager") { id.nexrify.music.data.chat.DmManager.init(this) }
+        guard("CallManager") { id.nexrify.music.data.call.CallManager.init(this) }
+        guard("NotifCenter") { id.nexrify.music.data.notif.NotifCenter.init(this) }
 
         // Cek kotak surat tiap 10 menit selama proses hidup (musik diputar atau aplikasi dibuka) dan beri notifikasi surat baru.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO + id.nexrify.music.util.CrashReporter.handler).launch {
@@ -75,12 +88,14 @@ class NexrifyApplication : Application(), ImageLoaderFactory, androidx.lifecycle
                 id.nexrify.music.data.chat.ChatManager.getInstance().awaitNextNotifCheck()
             }
         }
-        val downloader = NexrifyDownloader.init(this)
-        NewPipe.init(downloader)
+        guard("NewPipe") {
+            val downloader = NexrifyDownloader.init(this)
+            NewPipe.init(downloader)
+        }
         // Segarkan nama dan foto akun Google/YouTube tiap aplikasi dibuka
-        AuthManager.getInstance().refreshProfile()
+        guard("refreshProfile") { AuthManager.getInstance().refreshProfile() }
         // Push FCM: buat semua saluran notifikasi, daftarkan token perangkat ke akun yang masuk
-        id.nexrify.music.push.PushManager.init(this)
+        guard("PushManager") { id.nexrify.music.push.PushManager.init(this) }
     }
 
     override fun newImageLoader(): ImageLoader {
