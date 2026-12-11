@@ -23,7 +23,16 @@ import org.json.JSONObject
  */
 class AccountSync private constructor(private val context: Context) {
 
-    private class Spec(val file: String, val strings: List<String> = emptyList(), val bools: List<String> = emptyList(), val sets: List<String> = emptyList())
+    /** [local]: kunci yang hanya ada di perangkat (tidak dikirim ke server) tapi tetap dihapus saat keluar akun. */
+    private class Spec(
+        val file: String,
+        val strings: List<String> = emptyList(),
+        val bools: List<String> = emptyList(),
+        val sets: List<String> = emptyList(),
+        val ints: List<String> = emptyList(),
+        val longs: List<String> = emptyList(),
+        val local: List<String> = emptyList()
+    )
 
     private val specs = listOf(
         Spec("nexrify_favorites", strings = listOf("fav_list")),
@@ -35,7 +44,15 @@ class AccountSync private constructor(private val context: Context) {
             strings = listOf("theme_mode", "theme_style", "audio_quality", "app_language"),
             bools = listOf("lyrics_auto_translate", "music_capsule_enabled", "music_capsule_locked")
         ),
-        Spec("nexrify_mailbox", sets = listOf("read", "hidden"))
+        Spec("nexrify_mailbox", sets = listOf("read", "hidden")),
+        // Streak milik akun: hanya perubahan harian (jumlah, terbaik, hari terakhir) yang dilacak dan dikirim.
+        // Detik mendengarkan hari ini dan penanda pemilik tetap lokal, tapi ikut dihapus saat keluar akun.
+        Spec(
+            "nexrify_streak",
+            ints = listOf("count", "best"),
+            longs = listOf("last_day"),
+            local = listOf("sec", "sec_day", "owner")
+        )
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + id.nexrify.music.util.CrashReporter.handler)
@@ -70,7 +87,8 @@ class AccountSync private constructor(private val context: Context) {
         }
     }
 
-    private fun isTracked(spec: Spec, key: String) = key in spec.strings || key in spec.bools || key in spec.sets
+    private fun isTracked(spec: Spec, key: String) =
+        key in spec.strings || key in spec.bools || key in spec.sets || key in spec.ints || key in spec.longs
 
     // ------------------------------------------------------------------ sinkron awal
 
@@ -82,15 +100,32 @@ class AccountSync private constructor(private val context: Context) {
         val token = AccountManager.getInstance().token() ?: return
         _syncing.value = true
         try {
+            // Sisa streak milik akun lain (mis. keluar tanpa hapus data) dibuang sebelum data akun ini diterapkan.
+            val uid = AccountManager.getInstance().userId()
+            if (uid != null) {
+                applying = true
+                val dropped = try { id.nexrify.music.data.streak.StreakManager.dropForeign(context, uid) } finally { applying = false }
+                if (dropped) reloadAll()
+            }
             val (updatedAt, data) = AccountApi.getData(token)
             val dirty = meta.getBoolean(KEY_DIRTY, false)
+            var pushed = false
             when {
-                data == null || preferLocal || dirty -> push(force = true)
+                data == null || preferLocal || dirty -> { push(force = true); pushed = true }
                 updatedAt > meta.getLong(KEY_UPDATED, 0L) || meta.getString(KEY_OWNER, null) != AccountManager.getInstance().userId() -> {
                     apply(data); meta.edit().putLong(KEY_UPDATED, updatedAt).apply()
                 }
             }
+            // Akun lama yang datanya di server belum memuat streak (dibuat sebelum streak per akun): kirim sekarang.
+            if (!pushed && data != null && uid != null &&
+                data.optJSONObject("prefs")?.has("nexrify_streak") != true &&
+                context.getSharedPreferences("nexrify_streak", Context.MODE_PRIVATE).contains("count")
+            ) {
+                id.nexrify.music.data.streak.StreakManager.markOwner(context, uid)
+                push(force = true)
+            }
             meta.edit().putString(KEY_OWNER, AccountManager.getInstance().userId()).apply()
+            uid?.let { id.nexrify.music.data.streak.StreakManager.markOwner(context, it) }
             ready = true
         } catch (_: Exception) {
             // Tanpa internet: pakai data lokal, sinkron lagi di kesempatan berikutnya.
@@ -140,6 +175,8 @@ class AccountSync private constructor(private val context: Context) {
                 spec.strings.forEach { k -> if (k !in dropKeys) prefs.getString(k, null)?.let { o.put(k, it) } }
                 spec.bools.forEach { k -> if (prefs.contains(k)) o.put(k, prefs.getBoolean(k, false)) }
                 spec.sets.forEach { k -> prefs.getStringSet(k, null)?.let { s -> o.put(k, JSONArray(s.toList())) } }
+                spec.ints.forEach { k -> if (prefs.contains(k)) o.put(k, prefs.getInt(k, 0)) }
+                spec.longs.forEach { k -> if (prefs.contains(k)) o.put(k, prefs.getLong(k, 0L)) }
                 all.put(spec.file, o)
             }
             return root.put("prefs", all)
@@ -172,6 +209,8 @@ class AccountSync private constructor(private val context: Context) {
                         edit.putStringSet(k, HashSet<String>().apply { for (i in 0 until a.length()) add(a.getString(i)) })
                     } else edit.remove(k)
                 }
+                spec.ints.forEach { k -> if (o.has(k)) edit.putInt(k, o.getInt(k)) else edit.remove(k) }
+                spec.longs.forEach { k -> if (o.has(k)) edit.putLong(k, o.getLong(k)) else edit.remove(k) }
                 edit.commit()
             }
         } finally {
@@ -186,7 +225,7 @@ class AccountSync private constructor(private val context: Context) {
         try {
             specs.forEach { spec ->
                 val edit = context.getSharedPreferences(spec.file, Context.MODE_PRIVATE).edit()
-                (spec.strings + spec.bools + spec.sets).forEach { edit.remove(it) }
+                (spec.strings + spec.bools + spec.sets + spec.ints + spec.longs + spec.local).forEach { edit.remove(it) }
                 edit.commit()
             }
             meta.edit().clear().apply()
