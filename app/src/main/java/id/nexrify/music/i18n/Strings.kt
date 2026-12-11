@@ -527,6 +527,40 @@ class Strings(val english: Boolean) {
     val fadeDurationTitle get() = t("Lama memudar", "Fade length")
     fun secondsLabel(n: Int) = t("$n detik", "$n seconds")
     val settingsSectionPrivacy get() = t("Privasi", "Privacy")
+    val settingsSectionYtm get() = t("YouTube Music", "YouTube Music")
+    val ytmAutoSyncTitle get() = t("Sinkron library YT Music", "Sync YT Music library")
+    val ytmAutoSyncDesc get() = t(
+        "Lagu di Library akunmu (termasuk yang kamu simpan/unduh di YT Music) otomatis masuk ke playlist \"YT Music\"",
+        "Songs in your account Library (including ones you saved/downloaded in YT Music) are added to the \"YT Music\" playlist automatically"
+    )
+    val ytmAutoDownloadTitle get() = t("Unduh lagu otomatis", "Auto-download songs")
+    fun ytmAutoDownloadDesc(cap: Int) = t(
+        "Lagu dari library diunduh ke Offline Nexrify, maksimal $cap lagu tiap sinkron",
+        "Library songs are downloaded to Nexrify Offline, up to $cap songs per sync"
+    )
+    val ytmSyncNow get() = t("Sinkronkan sekarang", "Sync now")
+    val ytmSyncing get() = t("Menyinkronkan...", "Syncing...")
+    val ytmNeverSynced get() = t("Belum pernah disinkronkan", "Never synced")
+    fun ytmLastSync(count: Int, ago: String) = t("$count lagu • $ago", "$count songs • $ago")
+    fun ytmDone(total: Int, added: Int, queued: Int) = when {
+        total == 0 -> t("Library YT Music kosong", "YT Music library is empty")
+        queued > 0 -> t("$total lagu, $added baru, $queued diantre unduhan", "$total songs, $added new, $queued queued for download")
+        else -> t("$total lagu, $added baru", "$total songs, $added new")
+    }
+    val ytmErrSession get() = t("Sesi YouTube habis, masuk ulang akun YouTube", "YouTube session expired, sign in to YouTube again")
+    val ytmErrNetwork get() = t("Gagal terhubung, coba lagi nanti", "Connection failed, try again later")
+    val ytmErrNotLoggedIn get() = t("Hubungkan akun YouTube dulu", "Connect your YouTube account first")
+    val ytmNote get() = t(
+        "Daftar \"Download\" di aplikasi YT Music tersimpan lokal di ponsel dan tidak bisa dibaca dari akun, jadi Nexrify menyinkronkan Library akunmu.",
+        "The \"Downloads\" list in the YT Music app is stored on the phone and can't be read from the account, so Nexrify syncs your account Library."
+    )
+    fun ytmAgo(minutes: Long) = when {
+        minutes < 1 -> t("baru saja", "just now")
+        minutes < 60 -> t("$minutes menit lalu", "$minutes min ago")
+        minutes < 60 * 24 -> t("${minutes / 60} jam lalu", "${minutes / 60} h ago")
+        else -> t("${minutes / (60 * 24)} hari lalu", "${minutes / (60 * 24)} d ago")
+    }
+
     val autoReportsTitle get() = t("Laporan error otomatis", "Automatic error reports")
     val autoReportsDesc get() = t("Kirim laporan saat aplikasi berhenti, lagu gagal diputar, import atau unduhan gagal. Isinya hanya versi aplikasi, model HP, versi Android, dan jejak error, tanpa akun atau isi chat.", "Send a report when the app crashes or a song, import or download fails. Contains only the app version, phone model, Android version and error trace, never your account or chats.")
     val crashTitle get() = t("Nexrify sempat berhenti", "Nexrify stopped unexpectedly")
