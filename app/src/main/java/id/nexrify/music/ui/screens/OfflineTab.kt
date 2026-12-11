@@ -67,6 +67,7 @@ fun OfflineTab(viewModel: MusicViewModel, query: String = "") {
     val isLoadingTrack by viewModel.isLoadingTrack.collectAsState()
     val account by id.nexrify.music.data.account.AccountManager.getInstance().user.collectAsState()
     var confirmDeleteAll by remember { mutableStateOf(false) }
+    val downloadsPaused by viewModel.downloadsPaused.collectAsState()
 
     val tracks = offlineTracks.sortedByDescending { it.downloadedAt }
     val searching = query.isNotBlank()
@@ -95,7 +96,32 @@ fun OfflineTab(viewModel: MusicViewModel, query: String = "") {
         return
     }
 
+    // Pemakaian dan sisa ruang HP, dihitung ulang tiap daftar unduhan berubah.
+    val storage = remember(offlineTracks, downloads.size) { viewModel.storageInfo() }
+    val anyFailed = downloads.values.any { it.state is DownloadState.Failed }
+    val anyActive = downloads.values.any { it.state !is DownloadState.Failed }
+
     LazyColumn(modifier = Modifier.fillMaxSize()) {
+        item {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Text(
+                    text = S.offlineStorageLine(formatSize(storage.offlineBytes), formatSize(storage.freeBytes)),
+                    style = Typography.bodySmall,
+                    color = colors.textMuted
+                )
+                if (anyActive || anyFailed) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (anyActive) PillButton(
+                            text = if (downloadsPaused) S.offlineResumeAll else S.offlinePauseAll,
+                            filled = false
+                        ) { if (downloadsPaused) viewModel.resumeDownloads() else viewModel.pauseDownloads() }
+                        if (anyFailed) PillButton(text = S.offlineRetryAll, filled = false) { viewModel.retryAllDownloads() }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
         if (tracks.isNotEmpty() && queueTracks.isNotEmpty()) {
             item {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -289,7 +315,9 @@ private fun DownloadRow(item: DownloadItem, onCancel: () -> Unit, onRetry: () ->
                     text = when (state) {
                         DownloadState.Queued -> S.offlineQueued
                         is DownloadState.Downloading -> S.downloadingTile((state.progress * 100f).toInt())
-                        is DownloadState.Failed -> S.offlineFailed
+                        is DownloadState.Waiting -> if (state.retryIn > 0) S.offlineRetryingIn(state.retryIn) else S.offlineWaiting
+                        DownloadState.Paused -> S.offlinePaused
+                        is DownloadState.Failed -> if (state.storageFull) S.offlineStorageFull else S.offlineFailed
                     },
                     style = Typography.bodySmall,
                     color = colors.textMuted
