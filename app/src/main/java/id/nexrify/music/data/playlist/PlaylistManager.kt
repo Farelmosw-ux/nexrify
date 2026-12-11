@@ -231,6 +231,14 @@ class PlaylistManager private constructor(context: Context) {
         return true
     }
 
+    /** Ganti seluruh isi playlist dengan satu kali simpan (dipakai sinkron YT Music). */
+    @Synchronized
+    fun replaceTracks(playlistId: String, tracks: List<Track>) {
+        val current = _playlists.value
+        if (current.none { it.id == playlistId }) return
+        savePlaylists(current.map { if (it.id == playlistId) it.copy(tracks = tracks.distinctBy { t -> t.id }) else it })
+    }
+
     @Synchronized
     fun removeTrackFromPlaylist(playlistId: String, trackId: String) {
         val current = _playlists.value.toMutableList()
