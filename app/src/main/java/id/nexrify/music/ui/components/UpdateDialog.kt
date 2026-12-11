@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import id.nexrify.music.data.remote.ReleaseInfo
+import id.nexrify.music.data.update.UpdateProgress
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.style.TextAlign
 import id.nexrify.music.i18n.S
 import id.nexrify.music.ui.icons.NexIcons
 import id.nexrify.music.ui.theme.NexrifyAppTheme
@@ -46,8 +54,11 @@ import java.util.Locale
 @Composable
 fun UpdateDialog(
     release: ReleaseInfo,
+    progress: UpdateProgress,
     onLater: () -> Unit,
-    onUpdate: () -> Unit
+    onUpdate: () -> Unit,
+    onInstall: () -> Unit,
+    onBrowser: () -> Unit
 ) {
     val colors = NexrifyAppTheme.colors
     Dialog(
@@ -100,7 +111,59 @@ fun UpdateDialog(
                 }
             }
 
+            if (release.mandatory) {
+                Spacer(Modifier.height(10.dp))
+                Text(S.updateForcedNote, style = Typography.bodySmall, color = colors.textMuted)
+            }
+
+            // Status unduhan di dalam aplikasi: bar progres, pesan error, atau petunjuk izin pasang.
+            when (progress) {
+                is UpdateProgress.Downloading -> {
+                    Spacer(Modifier.height(14.dp))
+                    val frac = progress.fraction
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(S.updateDownloading, style = Typography.labelMedium, color = colors.textSecondary, modifier = Modifier.weight(1f))
+                        Text(
+                            if (progress.total > 0) "${(frac * 100).toInt()}%  ${formatMb(progress.downloaded)} / ${formatMb(progress.total)}" else formatMb(progress.downloaded),
+                            style = Typography.labelMedium, fontWeight = FontWeight.Bold, color = colors.textPrimary
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    val fill = colors.accent
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(colors.card)
+                            .drawBehind { drawRoundRect(fill, size = Size(size.width * frac.coerceAtLeast(0.02f), size.height), cornerRadius = CornerRadius(size.height / 2)) }
+                    )
+                }
+                UpdateProgress.Verifying -> {
+                    Spacer(Modifier.height(14.dp))
+                    Text(S.updateVerifying, style = Typography.bodySmall, color = colors.textSecondary)
+                }
+                is UpdateProgress.Ready -> {
+                    Spacer(Modifier.height(14.dp))
+                    Text(S.updateReady, style = Typography.bodySmall, color = colors.textSecondary)
+                }
+                UpdateProgress.NeedsPermission -> {
+                    Spacer(Modifier.height(14.dp))
+                    Text(S.updateAllowInstall, style = Typography.bodySmall, color = colors.textSecondary)
+                }
+                is UpdateProgress.Failed -> {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        when (progress.reason) {
+                            UpdateProgress.Reason.NETWORK -> S.updateErrNetwork
+                            UpdateProgress.Reason.STORAGE -> S.updateErrStorage
+                            UpdateProgress.Reason.CORRUPT -> S.updateErrCorrupt
+                            UpdateProgress.Reason.WRONG_APP -> S.updateErrWrongApp
+                        },
+                        style = Typography.bodySmall, color = Color(0xFFEF4444)
+                    )
+                }
+                UpdateProgress.Idle -> Unit
+            }
+
             Spacer(Modifier.height(18.dp))
+            val busy = progress is UpdateProgress.Downloading || progress is UpdateProgress.Verifying
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 if (!release.mandatory) {
                     OutlinedButton(
@@ -113,14 +176,40 @@ fun UpdateDialog(
                     }
                 }
                 Button(
-                    onClick = onUpdate,
+                    onClick = {
+                        when (progress) {
+                            is UpdateProgress.Ready, UpdateProgress.NeedsPermission -> onInstall()
+                            else -> onUpdate()
+                        }
+                    },
+                    enabled = !busy,
                     modifier = Modifier.weight(if (release.mandatory) 1f else 1.3f).height(52.dp),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.background)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.accent, contentColor = colors.background,
+                        disabledContainerColor = colors.card, disabledContentColor = colors.textMuted
+                    )
                 ) {
                     Icon(NexIcons.Download, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(S.updateNow, fontWeight = FontWeight.Bold)
+                    Text(
+                        when (progress) {
+                            is UpdateProgress.Downloading -> S.updateDownloading
+                            UpdateProgress.Verifying -> S.updateVerifying
+                            is UpdateProgress.Ready -> S.updateInstallNow
+                            UpdateProgress.NeedsPermission -> S.updateOpenSettings
+                            is UpdateProgress.Failed -> S.updateRetry
+                            UpdateProgress.Idle -> S.updateNow
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            // Jalan keluar kalau unduhan dalam aplikasi gagal terus: unduh lewat browser seperti dulu.
+            if (progress is UpdateProgress.Failed) {
+                Spacer(Modifier.height(6.dp))
+                androidx.compose.material3.TextButton(onClick = onBrowser, modifier = Modifier.fillMaxWidth()) {
+                    Text(S.updateOpenBrowser, color = colors.textMuted)
                 }
             }
         }
