@@ -80,7 +80,7 @@ fun PlayerQuickActions(
 
     val isDownloaded = offlineTracks.any { it.track.id == track.id }
     val dlState = downloads[track.id]?.state
-    val dlBusy = dlState is DownloadState.Downloading || dlState == DownloadState.Queued
+    val dlBusy = dlState != null && dlState !is DownloadState.Failed
 
     val toggleDownload: () -> Unit = {
         val st = currentStrings()
