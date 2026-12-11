@@ -352,6 +352,49 @@ fun SettingsDialog(
                     }
                 }
 
+                val ytmLoggedIn by id.nexrify.music.data.auth.AuthManager.getInstance().authState.collectAsState()
+                if (ytmLoggedIn != null) {
+                    SettingsSectionHeader(S.settingsSectionYtm)
+                    SettingsGroupCard {
+                        val ytm = remember { id.nexrify.music.data.ytmusic.YtMusicSync.get(context) }
+                        val ytmAuto by ytm.autoSync.collectAsState()
+                        val ytmAutoDl by ytm.autoDownload.collectAsState()
+                        val ytmState by ytm.state.collectAsState()
+                        val ytmLastAt by ytm.lastSyncAt.collectAsState()
+                        val ytmLastCount by ytm.lastCount.collectAsState()
+                        SettingsSwitchRow(NexIcons.Sync, S.ytmAutoSyncTitle, S.ytmAutoSyncDesc, ytmAuto) { ytm.setAutoSync(it) }
+                        SettingsRowDivider()
+                        SettingsSwitchRow(
+                            NexIcons.Download, S.ytmAutoDownloadTitle,
+                            S.ytmAutoDownloadDesc(id.nexrify.music.data.ytmusic.YtMusicSync.AUTO_DOWNLOAD_CAP), ytmAutoDl
+                        ) { ytm.setAutoDownload(it) }
+                        SettingsRowDivider()
+                        val statusText = when (val st = ytmState) {
+                            is id.nexrify.music.data.ytmusic.YtmSyncState.Syncing -> S.ytmSyncing
+                            is id.nexrify.music.data.ytmusic.YtmSyncState.Done -> S.ytmDone(st.total, st.added, st.queuedDownloads)
+                            is id.nexrify.music.data.ytmusic.YtmSyncState.Failed -> when (st.error) {
+                                id.nexrify.music.data.ytmusic.LibraryError.SESSION_EXPIRED -> S.ytmErrSession
+                                id.nexrify.music.data.ytmusic.LibraryError.NOT_LOGGED_IN -> S.ytmErrNotLoggedIn
+                                id.nexrify.music.data.ytmusic.LibraryError.NETWORK -> S.ytmErrNetwork
+                            }
+                            else -> if (ytmLastAt > 0L) {
+                                S.ytmLastSync(ytmLastCount, S.ytmAgo((System.currentTimeMillis() - ytmLastAt) / 60_000L))
+                            } else S.ytmNeverSynced
+                        }
+                        SettingsSelectRow(NexIcons.Refresh, S.ytmSyncNow, statusText) {
+                            if (ytmState !is id.nexrify.music.data.ytmusic.YtmSyncState.Syncing) {
+                                scope.launch { ytm.sync() }
+                            }
+                        }
+                        Text(
+                            S.ytmNote,
+                            style = Typography.bodySmall,
+                            color = colors.textMuted,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
                 SettingsSectionHeader(S.settingsSectionPrivacy)
                 SettingsGroupCard {
                     var autoReports by remember { mutableStateOf(id.nexrify.music.util.CrashReporter.autoReportsEnabled(context)) }
