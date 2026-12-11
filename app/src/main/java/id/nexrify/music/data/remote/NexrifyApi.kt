@@ -27,7 +27,11 @@ data class ReleaseInfo(
     val downloadUrl: String,
     val sizeBytes: Long,
     val publishedAt: Long,
-    val mandatory: Boolean
+    val mandatory: Boolean,
+    /** SHA-256 APK (heksadesimal huruf kecil) untuk verifikasi unduhan; kosong kalau panel tidak mengisinya. */
+    val sha256: String = "",
+    /** Aplikasi dengan version code di bawah ini wajib update (paksa untuk bug fatal). 0 = tidak ada. */
+    val minVersionCode: Long = 0L
 ) {
     fun notes(english: Boolean): String =
         (if (english) notesEn.ifBlank { notesId } else notesId.ifBlank { notesEn }).trim()
@@ -83,7 +87,9 @@ object NexrifyApi {
             downloadUrl = r.optString("downloadUrl").ifBlank { NexrifyLinks.DOWNLOAD },
             sizeBytes = r.optLong("size", 0L),
             publishedAt = r.optLong("publishedAt", 0L),
-            mandatory = r.optBoolean("mandatory", false)
+            mandatory = r.optBoolean("mandatory", false),
+            sha256 = r.optString("sha256").lowercase().takeIf { it.matches(Regex("[0-9a-f]{64}")) }.orEmpty(),
+            minVersionCode = json.optLong("minVersionCode", 0L)
         )
     }
 
