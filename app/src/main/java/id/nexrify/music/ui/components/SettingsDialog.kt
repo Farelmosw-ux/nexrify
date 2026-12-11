@@ -122,6 +122,8 @@ fun SettingsDialog(
     var showAudioPicker by remember { mutableStateOf(false) }
     var showDownloadPicker by remember { mutableStateOf(false) }
     var showLanguagePicker by remember { mutableStateOf(false) }
+    var showTransitionPicker by remember { mutableStateOf(false) }
+    var showFadePicker by remember { mutableStateOf(false) }
     val autoTranslate by settingsManager.autoTranslate.collectAsState()
     val currentLanguage by settingsManager.language.collectAsState()
 
@@ -303,6 +305,62 @@ fun SettingsDialog(
                     }
                 }
 
+                SettingsSectionHeader(S.settingsSectionPlayback)
+                SettingsGroupCard {
+                    val transition by settingsManager.trackTransition.collectAsState()
+                    val fadeSec by settingsManager.fadeSeconds.collectAsState()
+                    val transitionName = when (transition) {
+                        SettingsManager.TRANSITION_GAPLESS -> S.transitionGapless
+                        SettingsManager.TRANSITION_FADE -> S.transitionFade
+                        else -> S.transitionOff
+                    }
+                    val resumeOnLaunch by settingsManager.resumeOnLaunch.collectAsState()
+                    SettingsSwitchRow(NexIcons.PlayArrow, S.resumeOnLaunchTitle, S.resumeOnLaunchDesc, resumeOnLaunch) { settingsManager.setResumeOnLaunch(it) }
+                    SettingsRowDivider()
+                    SettingsSelectRow(NexIcons.GraphicEq, S.transitionTitle, transitionName) { showTransitionPicker = true }
+                    if (transition == SettingsManager.TRANSITION_FADE) {
+                        SettingsRowDivider()
+                        SettingsSelectRow(NexIcons.GraphicEq, S.fadeDurationTitle, S.secondsLabel(fadeSec)) { showFadePicker = true }
+                    }
+                    if (showTransitionPicker) {
+                        SelectDialog(
+                            title = S.transitionTitle,
+                            options = listOf(
+                                SettingsManager.TRANSITION_OFF to S.transitionOff,
+                                SettingsManager.TRANSITION_GAPLESS to S.transitionGapless,
+                                SettingsManager.TRANSITION_FADE to S.transitionFade
+                            ),
+                            descriptions = mapOf(
+                                SettingsManager.TRANSITION_OFF to S.transitionOffDesc,
+                                SettingsManager.TRANSITION_GAPLESS to S.transitionGaplessDesc,
+                                SettingsManager.TRANSITION_FADE to S.transitionFadeDesc
+                            ),
+                            selected = transition,
+                            onSelect = { settingsManager.setTrackTransition(it) },
+                            onDismiss = { showTransitionPicker = false }
+                        )
+                    }
+                    if (showFadePicker) {
+                        SelectDialog(
+                            title = S.fadeDurationTitle,
+                            options = listOf(2, 3, 4, 6, 8, 10).map { it to S.secondsLabel(it) },
+                            descriptions = emptyMap(),
+                            selected = fadeSec,
+                            onSelect = { settingsManager.setFadeSeconds(it) },
+                            onDismiss = { showFadePicker = false }
+                        )
+                    }
+                }
+
+                SettingsSectionHeader(S.settingsSectionPrivacy)
+                SettingsGroupCard {
+                    var autoReports by remember { mutableStateOf(id.nexrify.music.util.CrashReporter.autoReportsEnabled(context)) }
+                    SettingsSwitchRow(NexIcons.Info, S.autoReportsTitle, S.autoReportsDesc, autoReports) {
+                        autoReports = it
+                        id.nexrify.music.util.CrashReporter.setAutoReports(context, it)
+                    }
+                }
+
                 SettingsSectionHeader(S.settingsSectionAbout)
                 SettingsGroupCard {
                     Row(
@@ -335,7 +393,8 @@ fun SettingsDialog(
                                     scope.launch {
                                         updateBusy = true
                                         updateState = UpdateState.Checking
-                                        val result = UpdateManager.getInstance().fetchLatest().map { release ->
+                                        // presentLatest() juga memunculkan dialog update (dengan unduh dalam aplikasi) kalau ada versi baru.
+                                        val result = UpdateManager.getInstance().presentLatest().map { release ->
                                             (release?.version.orEmpty()) to (release?.downloadUrl ?: NexrifyLinks.DOWNLOAD)
                                         }
                                         updateBusy = false
@@ -613,6 +672,40 @@ private fun SettingsIconBadge(icon: androidx.compose.ui.graphics.vector.ImageVec
         modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(colors.surface),
         contentAlignment = Alignment.Center
     ) { Icon(icon, null, tint = colors.textPrimary, modifier = Modifier.size(18.dp)) }
+}
+
+/** Baris pengaturan dengan saklar: ikon, judul, deskripsi, dan Switch. */
+@Composable
+private fun SettingsSwitchRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    desc: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit
+) {
+    val colors = NexrifyAppTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        SettingsIconBadge(icon)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = Typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            Text(desc, style = Typography.bodySmall, color = colors.textMuted)
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = colors.background,
+                checkedTrackColor = colors.accent,
+                uncheckedThumbColor = colors.textSecondary,
+                uncheckedTrackColor = colors.card
+            )
+        )
+    }
 }
 
 /** Baris pengaturan: ikon, judul, nilai yang dipilih sekarang di bawahnya, dan panah. */
