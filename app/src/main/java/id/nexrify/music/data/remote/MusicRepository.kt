@@ -1144,4 +1144,122 @@ class MusicRepository {
             emptyList()
         }
     }
+
+    /**
+     * Seluruh lagu di Library akun YouTube Music (browse FEmusic_liked_videos), lengkap dengan halaman lanjutan.
+     * Tidak pernah melempar: kegagalan dikembalikan lewat [id.nexrify.music.data.ytmusic.LibraryFetchResult.error].
+     */
+    suspend fun getLibrarySongs(maxPages: Int = 80): id.nexrify.music.data.ytmusic.LibraryFetchResult = withContext(Dispatchers.IO) {
+        val auth = id.nexrify.music.data.auth.AuthManager.getInstance()
+        val cookie = auth.getCookie()
+        if (cookie.isNullOrBlank()) {
+            return@withContext id.nexrify.music.data.ytmusic.LibraryFetchResult(
+                emptyList(), id.nexrify.music.data.ytmusic.LibraryError.NOT_LOGGED_IN
+            )
+        }
+        val origin = "https://music.youtube.com"
+        val tracks = LinkedHashMap<String, Track>()
+        var error: id.nexrify.music.data.ytmusic.LibraryError? = null
+
+        fun ytmContext() = org.json.JSONObject().put("client", org.json.JSONObject().apply {
+            put("clientName", "WEB_REMIX")
+            put("clientVersion", YTM_CLIENT_VERSION)
+            put("hl", "id")
+            put("gl", "ID")
+        })
+
+        fun post(token: String?): org.json.JSONObject? {
+            val body = org.json.JSONObject().put("context", ytmContext()).apply {
+                if (token == null) put("browseId", "FEmusic_liked_videos")
+            }
+            val url = okhttp3.HttpUrl.Builder().scheme("https").host("music.youtube.com")
+                .addPathSegments("youtubei/v1/browse")
+                .addQueryParameter("prettyPrint", "false")
+                .apply {
+                    if (token != null) {
+                        addQueryParameter("ctoken", token)
+                        addQueryParameter("continuation", token)
+                        addQueryParameter("type", "next")
+                    }
+                }.build()
+            val req = okhttp3.Request.Builder().url(url)
+                .header("Content-Type", "application/json")
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+                .header("Origin", origin)
+                .header("Referer", "$origin/")
+                .header("X-Origin", origin)
+                .header("X-YouTube-Client-Name", "67")
+                .header("X-YouTube-Client-Version", YTM_CLIENT_VERSION)
+                .header("X-Goog-AuthUser", "0")
+                .header("Cookie", cookie)
+                .apply { auth.getSapisidHash(origin)?.let { header("Authorization", it) } }
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            return try {
+                HttpClientProvider.client.newCall(req).execute().use { resp ->
+                    when {
+                        resp.code == 401 || resp.code == 403 -> {
+                            error = id.nexrify.music.data.ytmusic.LibraryError.SESSION_EXPIRED; null
+                        }
+                        !resp.isSuccessful -> {
+                            error = id.nexrify.music.data.ytmusic.LibraryError.NETWORK; null
+                        }
+                        else -> resp.body?.string()?.let { org.json.JSONObject(it) }
+                            ?: run { error = id.nexrify.music.data.ytmusic.LibraryError.NETWORK; null }
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("MusicRepository", "Library fetch error: ${e.message}")
+                error = id.nexrify.music.data.ytmusic.LibraryError.NETWORK
+                null
+            }
+        }
+
+        fun nextToken(shelf: org.json.JSONObject): String? =
+            shelf.optJSONArray("continuations")?.optJSONObject(0)
+                ?.optJSONObject("nextContinuationData")?.optString("continuation")?.takeIf { it.isNotBlank() }
+
+        fun collect(items: org.json.JSONArray?) {
+            if (items == null) return
+            for (i in 0 until items.length()) {
+                val row = items.optJSONObject(i) ?: continue
+                val t = parseSingleTrackItem(row) ?: continue
+                if (t.title.isNotBlank()) tracks.putIfAbsent(t.id, t)
+            }
+        }
+
+        // Halaman pertama
+        val first = post(null)
+        var token: String? = null
+        if (first != null) {
+            val sections = first.optJSONObject("contents")
+                ?.optJSONObject("singleColumnBrowseResultsRenderer")
+                ?.optJSONArray("tabs")?.optJSONObject(0)
+                ?.optJSONObject("tabRenderer")?.optJSONObject("content")
+                ?.optJSONObject("sectionListRenderer")?.optJSONArray("contents")
+            if (sections != null) {
+                for (si in 0 until sections.length()) {
+                    val shelf = sections.optJSONObject(si)?.optJSONObject("musicShelfRenderer") ?: continue
+                    collect(shelf.optJSONArray("contents"))
+                    if (token == null) token = nextToken(shelf)
+                }
+            }
+        }
+
+        // Halaman lanjutan, berhenti kalau token berulang (cegah loop tak berujung)
+        var pages = 0
+        val seenTokens = HashSet<String>()
+        while (error == null && token != null && pages < maxPages && seenTokens.add(token)) {
+            val page = post(token) ?: break
+            val shelf = page.optJSONObject("continuationContents")?.optJSONObject("musicShelfContinuation")
+            if (shelf == null) break
+            collect(shelf.optJSONArray("contents"))
+            token = nextToken(shelf)
+            pages++
+        }
+
+        id.nexrify.music.data.ytmusic.LibraryFetchResult(tracks.values.toList(), error)
+    }
 }
