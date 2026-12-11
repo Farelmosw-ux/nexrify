@@ -44,6 +44,7 @@ class NexrifyApplication : Application(), ImageLoaderFactory, androidx.lifecycle
         guard("AuthManager") { AuthManager.init(this) }
         guard("AccountManager") { id.nexrify.music.data.account.AccountManager.init(this) }
         guard("AccountSync") { id.nexrify.music.data.account.AccountSync.init(this).startWatching() }
+        guard("StreakOwner") { id.nexrify.music.data.streak.StreakManager.adoptLegacy(this) }
         guard("MaghribManager") { id.nexrify.music.data.prayer.MaghribManager.init(this) }
         guard("MaghribReminder") { id.nexrify.music.data.prayer.MaghribReminder.init(this) }
         guard("NetworkMonitor") { id.nexrify.music.data.network.NetworkMonitor.init(this) }
@@ -54,6 +55,7 @@ class NexrifyApplication : Application(), ImageLoaderFactory, androidx.lifecycle
         guard("DmManager") { id.nexrify.music.data.chat.DmManager.init(this) }
         guard("CallManager") { id.nexrify.music.data.call.CallManager.init(this) }
         guard("NotifCenter") { id.nexrify.music.data.notif.NotifCenter.init(this) }
+        guard("YtMusicSync") { id.nexrify.music.data.ytmusic.YtMusicSync.init(this) }
 
         // Cek kotak surat tiap 10 menit selama proses hidup (musik diputar atau aplikasi dibuka) dan beri notifikasi surat baru.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO + id.nexrify.music.util.CrashReporter.handler).launch {
