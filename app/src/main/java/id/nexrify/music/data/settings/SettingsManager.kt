@@ -135,6 +135,28 @@ class SettingsManager private constructor(private val context: Context) {
         return lang.equals("id", ignoreCase = true) || lang.equals("in", ignoreCase = true)
     }
 
+    /** Transisi antar lagu: 0 = normal, 1 = gapless (tanpa jeda), 2 = memudar (fade keluar lalu masuk). */
+    private val _trackTransition = MutableStateFlow(prefs.getInt(KEY_TRANSITION, TRANSITION_OFF).coerceIn(0, 2))
+    val trackTransition: StateFlow<Int> = _trackTransition.asStateFlow()
+    fun setTrackTransition(mode: Int) {
+        _trackTransition.value = mode.coerceIn(0, 2)
+        prefs.edit().putInt(KEY_TRANSITION, _trackTransition.value).apply()
+    }
+    private val _fadeSeconds = MutableStateFlow(prefs.getInt(KEY_FADE_SECONDS, 4).coerceIn(2, 10))
+    val fadeSeconds: StateFlow<Int> = _fadeSeconds.asStateFlow()
+    fun setFadeSeconds(sec: Int) {
+        _fadeSeconds.value = sec.coerceIn(2, 10)
+        prefs.edit().putInt(KEY_FADE_SECONDS, _fadeSeconds.value).apply()
+    }
+
+    /** Lanjutkan lagu terakhir otomatis saat aplikasi dibuka kalau tadi sedang diputar. */
+    private val _resumeOnLaunch = MutableStateFlow(prefs.getBoolean(KEY_RESUME_ON_LAUNCH, false))
+    val resumeOnLaunch: StateFlow<Boolean> = _resumeOnLaunch.asStateFlow()
+    fun setResumeOnLaunch(on: Boolean) {
+        _resumeOnLaunch.value = on
+        prefs.edit().putBoolean(KEY_RESUME_ON_LAUNCH, on).apply()
+    }
+
     private val _capsuleEnabled = MutableStateFlow(prefs.getBoolean(KEY_CAPSULE, true))
     val capsuleEnabled: StateFlow<Boolean> = _capsuleEnabled.asStateFlow()
 
@@ -180,6 +202,9 @@ class SettingsManager private constructor(private val context: Context) {
         _downloadSubQuality.value = loadSub(KEY_DOWNLOAD_SUB, _downloadQuality.value)
         _autoTranslate.value = prefs.getBoolean(KEY_AUTO_TRANSLATE, true)
         _language.value = loadLanguage()
+        _trackTransition.value = prefs.getInt(KEY_TRANSITION, TRANSITION_OFF).coerceIn(0, 2)
+        _fadeSeconds.value = prefs.getInt(KEY_FADE_SECONDS, 4).coerceIn(2, 10)
+        _resumeOnLaunch.value = prefs.getBoolean(KEY_RESUME_ON_LAUNCH, false)
         _capsuleEnabled.value = prefs.getBoolean(KEY_CAPSULE, true)
         _capsuleLocked.value = prefs.getBoolean(KEY_CAPSULE_LOCKED, false)
         capsuleListener?.invoke()
@@ -329,6 +354,12 @@ class SettingsManager private constructor(private val context: Context) {
         private const val KEY_AUDIO_SUB = "audio_sub_quality"
         private const val KEY_DOWNLOAD_SUB = "download_sub_quality"
         private const val KEY_AUTO_TRANSLATE = "lyrics_auto_translate"
+        private const val KEY_TRANSITION = "track_transition"
+        private const val KEY_RESUME_ON_LAUNCH = "resume_on_launch"
+        private const val KEY_FADE_SECONDS = "fade_seconds"
+        const val TRANSITION_OFF = 0
+        const val TRANSITION_GAPLESS = 1
+        const val TRANSITION_FADE = 2
         private const val KEY_LANGUAGE = "app_language"
         private const val KEY_CAPSULE = "music_capsule_enabled"
         private const val KEY_CAPSULE_LOCKED = "music_capsule_locked"
