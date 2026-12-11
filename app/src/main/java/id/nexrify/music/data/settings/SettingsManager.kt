@@ -368,14 +368,34 @@ class SettingsManager private constructor(private val context: Context) {
         @Volatile
         private var instance: SettingsManager? = null
 
+        /**
+         * Aman dipanggil berulang dan dari thread mana pun. Boleh dipanggil dengan Context apa pun,
+         * termasuk base context di attachBaseContext (applicationContext masih null saat itu).
+         */
         fun init(context: Context): SettingsManager {
             return instance ?: synchronized(this) {
-                instance ?: SettingsManager(context.applicationContext).also { instance = it }
+                instance ?: SettingsManager(context.applicationContext ?: context).also { instance = it }
             }
         }
 
+        /**
+         * Tidak pernah melempar karena belum init. Kalau instance belum ada (urutan init berubah, proses dibuat
+         * ulang oleh sistem untuk service/receiver/widget, atau ContentProvider lebih dulu jalan), ambil
+         * Application yang sedang hidup dari ActivityThread lalu inisialisasi sendiri.
+         */
         fun getInstance(): SettingsManager {
-            return checkNotNull(instance) { "SettingsManager must be initialized before use" }
+            instance?.let { return it }
+            val app = currentApplicationOrNull()
+                ?: throw IllegalStateException("SettingsManager must be initialized before use")
+            return init(app)
         }
+
+        /** Versi yang tidak melempar sama sekali, untuk kode yang harus aman di startup. */
+        fun getInstanceOrNull(): SettingsManager? = runCatching { getInstance() }.getOrNull()
+
+        private fun currentApplicationOrNull(): Context? = runCatching {
+            val at = Class.forName("android.app.ActivityThread")
+            (at.getMethod("currentApplication").invoke(null) as? android.app.Application)
+        }.getOrNull()
     }
 }
