@@ -14,8 +14,8 @@ android {
         applicationId = "id.nexrify.music"
         minSdk = 26
         targetSdk = 34
-        versionCode = 47
-        versionName = "4.1.0"
+        versionCode = 48
+        versionName = "4.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Wajib sertakan armeabi-v7a: banyak HP (Infinix Smart/Hot, Tecno Spark Go, Itel, Samsung A0x, Redmi Go, dll)
