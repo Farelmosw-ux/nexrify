@@ -26,9 +26,11 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import java.io.ByteArrayOutputStream
 import id.nexrify.music.data.search.LyricSearchState
+import id.nexrify.music.data.settings.SettingsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -355,8 +357,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 throw e
             } catch (e: id.nexrify.music.data.importer.SpotifyImporter.ImportException) {
                 _spotifyImport.value = SpotifyImportState(error = e.message)
+                // Kesalahan pengguna (playlist privat, link salah, kosong) tidak dilaporkan; yang lain biasanya tanda parser rusak.
+                val m = e.message.orEmpty()
+                if (!(m.contains("privat") || m.contains("Link playlist") || m.contains("kosong"))) {
+                    id.nexrify.music.util.CrashReporter.reportEvent("import", "Import Spotify gagal: $m")
+                }
             } catch (e: Exception) {
                 _spotifyImport.value = SpotifyImportState(error = "Gagal import: " + (e.message ?: "kesalahan jaringan"))
+                id.nexrify.music.util.CrashReporter.reportEvent("import", "Import Spotify gagal (tak terduga)", e)
             }
         }
     }
@@ -461,6 +469,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     fun downloadTrack(track: Track) = offline.enqueue(track, settingsManager.downloadQuality.value)
     fun retryDownload(trackId: String) = offline.retry(trackId, settingsManager.downloadQuality.value)
     fun cancelDownload(trackId: String) = offline.cancel(trackId)
+    val downloadsPaused = offline.paused
+    fun pauseDownloads() = offline.pauseAll()
+    fun resumeDownloads() = offline.resumeAll()
+    fun retryAllDownloads() = offline.retryAllFailed(settingsManager.downloadQuality.value)
+    fun storageInfo() = offline.storageInfo()
     fun deleteOffline(trackId: String) = offline.delete(trackId)
     fun deleteAllOffline() = offline.deleteAll()
     fun offlineThumb(trackId: String): java.io.File? = offline.localThumb(trackId)
@@ -472,6 +485,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     val queueIndex = _queueIndex.asStateFlow()
 
     private fun publishQueue() {
+        // Antrean berubah: lagu yang sudah disiapkan mungkin tidak lagi yang benar, siapkan ulang nanti.
+        invalidatePreload()
         _queueFlow.value = synchronized(playlistQueue) { playlistQueue.toList() }
         _queueIndex.value = currentIndex
     }
@@ -639,7 +654,20 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
      *  - Dipilih langsung oleh pengguna: tetap di lagu itu, tampilkan status asli, tombol putar = coba lagi.
      *  - Datang dari autoplay/antrean otomatis: lanjut ke lagu berikutnya, tapi pengguna diberi tahu lagu mana yang dilewati.
      */
+    /** Alasan terakhir pemutar gagal (nama kode error ExoPlayer, atau STREAM_NOT_FOUND), untuk laporan otomatis. */
+    @Volatile private var lastPlayErrorReason = ""
+
+    private fun reportPlaybackFailure(track: Track) {
+        val reason = lastPlayErrorReason.ifBlank { "UNKNOWN" }
+        lastPlayErrorReason = ""
+        id.nexrify.music.util.CrashReporter.reportEvent(
+            "playback", "Lagu tidak bisa diputar: $reason",
+            ctx = mapOf("title" to ("Lagu tidak bisa diputar: $reason"), "track" to track.id, "name" to track.title, "offline" to (!network.isOnline()).toString())
+        )
+    }
+
     private fun reportUnplayable(track: Track, countError: Boolean = true) {
+        reportPlaybackFailure(track)
         val st = id.nexrify.music.i18n.currentStrings()
         _isLoadingTrack.value = false
         _isPlaying.value = false
@@ -678,6 +706,186 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             .build()
     }
 
+    // ------------------------------------------------------------------ transisi antar lagu (gapless / fade)
+    //
+    // Pemutar hanya memegang satu lagu, dan lagu berikutnya baru dicari setelah lagu selesai, jadi ada jeda.
+    // Di mode Gapless/Fade, ~25 detik sebelum lagu habis lagu berikutnya (yang akan dipilih skipNext otomatis) dicari
+    // alamatnya dan ditambahkan ke daftar putar pemutar. ExoPlayer lalu memuat lebih dulu dan berpindah tanpa jeda.
+    // Mode Fade menambahkan volume yang memudar di ujung lagu dan menguat di awal lagu berikutnya.
+
+    private var preloaded: Track? = null
+    private var preloadedIndex = -1
+    private var preloadJob: Job? = null
+    private var lastPreloadAttemptAt = 0L
+    private val preloadBlacklist = HashSet<String>()
+    private var fadeInActive = false
+    private var volumeScaled = false
+
+    private fun transitionMode() = settingsManager.trackTransition.value
+
+    /** Indeks lagu berikutnya kalau lagu ini selesai sendiri. Meniru skipNext(fromAuto = true) tanpa mengubah state. */
+    private fun peekNextAutoIndex(): Int {
+        if (mubarLocked) return -1
+        if (_repeatMode.value == Player.REPEAT_MODE_ONE) return -1
+        val q = synchronized(playlistQueue) { playlistQueue.toList() }
+        if (q.isEmpty()) return -1
+        if (!network.isOnline()) return nextOfflineIndex()
+        if (_isShuffle.value) {
+            val others = q.indices.filter { it != currentIndex }
+            val fresh = others.filter { q[it].id !in shufflePlayed }
+            return when {
+                fresh.isNotEmpty() -> fresh.random()
+                others.isNotEmpty() && _repeatMode.value == Player.REPEAT_MODE_ALL -> others.random()
+                else -> -1
+            }
+        }
+        return when {
+            currentIndex + 1 < q.size -> currentIndex + 1
+            _repeatMode.value == Player.REPEAT_MODE_ALL -> 0
+            else -> -1
+        }
+    }
+
+    /** Dipanggil tiap tick progres (250 ms) saat lagu diputar. */
+    private fun transitionTick(posMs: Long, durMs: Long) {
+        val mode = transitionMode()
+        if (mode == SettingsManager.TRANSITION_OFF) {
+            restoreVolume()
+            return
+        }
+        maybePreload(posMs, durMs)
+        if (mode != SettingsManager.TRANSITION_FADE) {
+            restoreVolume()
+            return
+        }
+        val fadeMs = settingsManager.fadeSeconds.value * 1000L
+        var v = 1f
+        val remaining = durMs - posMs
+        // Memudar keluar hanya kalau lagu berikutnya sudah siap; kalau tidak, ujung lagu tidak dibisukan percuma.
+        if (durMs > 0 && preloaded != null && remaining in 0 until fadeMs) v = minOf(v, remaining.toFloat() / fadeMs)
+        if (fadeInActive) {
+            if (posMs < fadeMs) v = minOf(v, posMs.toFloat() / fadeMs) else fadeInActive = false
+        }
+        setPlayerVolume(v.coerceIn(0f, 1f))
+    }
+
+    private fun setPlayerVolume(v: Float) {
+        val c = mediaController ?: return
+        if (!c.isCommandAvailable(Player.COMMAND_SET_VOLUME)) return
+        if (kotlin.math.abs(c.volume - v) < 0.02f) return
+        c.volume = v
+        volumeScaled = v < 0.999f
+    }
+
+    private fun restoreVolume() {
+        if (!volumeScaled) return
+        volumeScaled = false
+        mediaController?.takeIf { it.isCommandAvailable(Player.COMMAND_SET_VOLUME) }?.volume = 1f
+    }
+
+    private fun maybePreload(posMs: Long, durMs: Long) {
+        val c = mediaController ?: return
+        val cur = _currentTrack.value ?: return
+        if (resolvingTrack || restoredPending || mubarLocked || mubarBlocked()) return
+        if (preloaded != null || preloadJob?.isActive == true) return
+        if (c.mediaItemCount != 1 || c.currentMediaItem?.mediaId != cur.id) return
+        if (durMs <= 0) return
+        val remaining = durMs - posMs
+        if (remaining > PRELOAD_WINDOW_MS && !(durMs <= PRELOAD_WINDOW_MS && posMs > 2_000L)) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastPreloadAttemptAt < 3_000L) return
+        lastPreloadAttemptAt = now
+
+        val idx = peekNextAutoIndex()
+        val next = synchronized(playlistQueue) { playlistQueue.getOrNull(idx) } ?: return
+        if (next.id == cur.id || next.id in preloadBlacklist) return
+        val shuffle = _isShuffle.value
+        val repeat = _repeatMode.value
+        val gen = playGen
+        preloadJob = viewModelScope.launch {
+            val local = offline.localFile(next.id)
+            val stream = withContext(Dispatchers.IO) {
+                if (local != null) id.nexrify.music.data.remote.ResolvedStream(Uri.fromFile(local).toString(), offline.mimeOf(next.id))
+                else repository.getAudioStream(next.url, settingsManager.audioQuality.value)
+            } ?: return@launch
+            val thumb = withContext(Dispatchers.IO) {
+                if (local != null) (offline.localThumb(next.id)?.let { Uri.fromFile(it).toString() } ?: next.thumbnailUrl)
+                else repository.resolveBestThumbnail(next)
+            }
+            ensureActive()
+            val ctrl = mediaController ?: return@launch
+            // Keadaan berubah selagi menyiapkan (ganti lagu, acak, ulang, antrean): batalkan.
+            if (gen != playGen || resolvingTrack || _currentTrack.value?.id != cur.id) return@launch
+            if (shuffle != _isShuffle.value || repeat != _repeatMode.value) return@launch
+            if (synchronized(playlistQueue) { playlistQueue.getOrNull(idx)?.id } != next.id) return@launch
+            if (ctrl.mediaItemCount != 1 || ctrl.currentMediaItem?.mediaId != cur.id) return@launch
+            val updated = next.copy(streamUrl = stream.url, mimeType = stream.mimeType, thumbnailUrl = thumb)
+            ctrl.addMediaItem(buildMediaItem(updated, stream.url, stream.mimeType))
+            preloaded = updated
+            preloadedIndex = idx
+        }
+    }
+
+    /** Buang lagu yang sudah disiapkan (hanya yang belum diputar), mis. karena acak/ulang/antrean berubah. */
+    private fun invalidatePreload() {
+        preloadJob?.cancel()
+        preloadJob = null
+        val p = preloaded ?: return
+        preloaded = null
+        val c = mediaController ?: return
+        // Hanya item di depan lagu aktif dengan id yang sama; jangan sampai lagu yang sedang diputar ikut terhapus.
+        for (i in c.mediaItemCount - 1 downTo c.currentMediaItemIndex + 1) {
+            if (c.getMediaItemAt(i).mediaId == p.id) c.removeMediaItem(i)
+        }
+    }
+
+    /**
+     * Pemutar sudah berpindah sendiri ke lagu yang disiapkan. Samakan state aplikasi dengan apa yang dilakukan
+     * skipNext(fromAuto = true) + playTrack() untuk perpindahan biasa. True kalau peristiwa ini milik preload.
+     */
+    private fun handleGaplessAdvance(item: MediaItem?): Boolean {
+        val next = preloaded ?: return false
+        if (item?.mediaId != next.id) return false
+        val controller = mediaController ?: return false
+        val prev = _currentTrack.value
+        // Buang lagu yang sudah selesai dari daftar putar pemutar; yang sedang diputar tidak terganggu.
+        while (controller.currentMediaItemIndex > 0) controller.removeMediaItem(0)
+        preloaded = null
+        preloadJob = null
+        lastPreloadAttemptAt = 0L
+
+        restoredPending = false
+        playedFromAuto = true
+        _playFailure.value = null
+        consecutiveErrors = 0
+        streamRetries = 0
+        prev?.id?.let { p ->
+            if (p != next.id && playHistory.peekLast() != p) {
+                playHistory.addLast(p)
+                while (playHistory.size > 200) playHistory.pollFirst()
+            }
+        }
+        if (_isShuffle.value && next.id in shufflePlayed) shufflePlayed.clear()
+        shufflePlayed.add(next.id)
+        val idx = synchronized(playlistQueue) { playlistQueue.indexOfFirst { it.id == next.id } }.takeIf { it >= 0 } ?: preloadedIndex
+        currentIndex = idx
+        val track = next.copy(isFavorite = _favorites.value.any { it.id == next.id })
+        _currentTrack.value = track
+        _playbackPosition.value = 0L
+        _duration.value = controller.duration.takeIf { it > 0 } ?: (track.durationSeconds * 1000L)
+        _isLoadingTrack.value = false
+        trackStartTime = System.currentTimeMillis()
+        lastRecordedPlaybackStart = trackStartTime
+        tasteManager.recordTrackPlayed(track)
+        loadLyrics(track, forceRefresh = false)
+        fadeInActive = transitionMode() == SettingsManager.TRANSITION_FADE
+        publishQueue()
+        saveSnapshot()
+        val size = synchronized(playlistQueue) { playlistQueue.size }
+        if (size - idx <= 3 && size > 0) topUpAutoplay(track)
+        return true
+    }
+
     /** Pulihkan lagu yang putus di tengah jalan: ambil URL baru lalu lanjut dari posisi terakhir, bukan dari awal / loncat lagu. */
     private fun recoverCurrentStream(track: Track, resumeAtMs: Long): Boolean {
         if (streamRetries >= 2) return false
@@ -704,6 +912,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val updated = track.copy(streamUrl = f.url, mimeType = f.mimeType)
                 _currentTrack.value = updated
+                invalidatePreload()
                 mediaController?.let { ctrl ->
                     ctrl.setMediaItem(buildMediaItem(updated, f.url, f.mimeType), resumeAtMs)
                     ctrl.prepare()
@@ -739,6 +948,10 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         restoredPositionMs = snap.positionMs
         restoredPending = true
         publishQueue()
+        // Lanjut putar otomatis: hanya kalau tadi sedang diputar dan belum lewat 12 jam.
+        if (settingsManager.resumeOnLaunch.value && snap.wasPlaying && System.currentTimeMillis() - snap.savedAt < 12L * 3600_000L) {
+            PlaybackBridge.widgetPlay.value = true
+        }
     }
 
     private fun saveSnapshot() {
@@ -755,10 +968,14 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 index = index,
                 positionMs = if (restoredPending) restoredPositionMs else _playbackPosition.value,
                 shuffle = _isShuffle.value,
-                repeatMode = _repeatMode.value
+                repeatMode = _repeatMode.value,
+                wasPlaying = _isPlaying.value
             )
         )
     }
+
+    /** Simpan antrean, lagu, dan posisi sekarang juga (dipanggil saat aplikasi ke latar belakang). */
+    fun persistPlaybackNow() = saveSnapshot()
 
     private fun resumeRestored(startMs: Long = restoredPositionMs) {
         val track = _currentTrack.value ?: return
@@ -843,6 +1060,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 mediaController?.addListener(object : Player.Listener {
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        // Perpindahan otomatis ke lagu yang sudah disiapkan (gapless): perbarui state aplikasi sendiri.
+                        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && handleGaplessAdvance(mediaItem)) return
                         syncTrackFromController()
                     }
 
@@ -923,6 +1142,18 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
                     override fun onPlayerError(error: PlaybackException) {
                         Log.e("NexrifyMusicViewModel", "Player error: ${error.message}", error)
+                        lastPlayErrorReason = error.errorCodeName
+                        // Lagu yang disiapkan untuk gapless gagal dimuat saat lagu sekarang masih berjalan: buang dan jangan
+                        // siapkan lagi, lanjutkan lagu sekarang apa adanya (peralihan berikutnya lewat jalur biasa).
+                        preloaded?.let { bad ->
+                            val c = mediaController
+                            if (c != null && c.mediaItemCount > 1 && c.currentMediaItemIndex == 0) {
+                                preloadBlacklist.add(bad.id)
+                                invalidatePreload()
+                                c.prepare()
+                                return
+                            }
+                        }
                         // Error dari lagu lama yang sudah diganti: abaikan (jangan loncat ke lagu lain).
                         if (isStalePlayerEvent()) return
                         consecutiveErrors++
@@ -930,6 +1161,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                         val resumeAt = (mediaController?.currentPosition ?: 0L).coerceAtLeast(0L)
                         // Terlalu banyak gagal beruntun: berhenti, jangan loncat terus dari lagu ke lagu.
                         if (consecutiveErrors >= 4) {
+                            failing?.let { reportPlaybackFailure(it) }
                             consecutiveErrors = 0
                             streamRetries = 0
                             _isLoadingTrack.value = false
@@ -1039,6 +1271,8 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
     private var lastSeekTimestamp = 0L
     /** Batas "Sebelumnya" = ulang lagu dari awal (lebih dari ini) vs pindah ke lagu sebelumnya. */
     private val RESTART_THRESHOLD_MS = 3_000L
+    /** Berapa lama sebelum lagu habis, lagu berikutnya mulai disiapkan untuk gapless/fade. */
+    private val PRELOAD_WINDOW_MS = 25_000L
 
     private fun startProgressTracking() {
         progressJob?.cancel()
@@ -1051,6 +1285,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                     isSeeking = false
                     mediaController?.let { controller ->
                         val pos = controller.currentPosition.coerceAtLeast(0)
+                        runCatching { transitionTick(pos, controller.duration) }
                         _playbackPosition.value = pos
                         val realDuration = controller.duration
                         if (realDuration > 0) {
@@ -1475,6 +1710,11 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         playJob?.cancel()
+        // Lagu yang disiapkan untuk gapless dibuang dulu supaya pemutar tidak berpindah sendiri selagi lagu baru dicari.
+        invalidatePreload()
+        lastPreloadAttemptAt = 0L
+        fadeInActive = false
+        restoreVolume()
         restoredPending = false
         // Antrean baru dari sumber lain (playlist, favorit, Putar Nanti): konteks pencarian lama tidak berlaku lagi.
         // Pemutaran dari hasil pencarian memakai daftar antrean yang sama, jadi konteksnya tidak ikut terhapus.
@@ -1611,7 +1851,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
                 _isLoadingTrack.value = false
                 Log.e("NexrifyMusicViewModel", "Failed to resolve stream URL for ${track.title}")
                 if (gen == playGen) resolvingTrack = false
-                if (gen == playGen) reportUnplayable(track)
+                if (gen == playGen) { lastPlayErrorReason = "STREAM_NOT_FOUND"; reportUnplayable(track) }
             }
           } finally {
             if (gen == playGen) resolvingTrack = false
@@ -1805,6 +2045,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleShuffle() {
         _isShuffle.value = !_isShuffle.value
+        invalidatePreload()
         saveSnapshot()
     }
 
@@ -1815,6 +2056,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             else -> Player.REPEAT_MODE_OFF
         }
         _repeatMode.value = next
+        invalidatePreload()
         saveSnapshot()
         mediaController?.repeatMode = if (next == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         if (next == Player.REPEAT_MODE_ONE) {
