@@ -119,7 +119,7 @@ fun PlayerMoreMenu(
     val downloads by viewModel.downloads.collectAsState()
     val isDownloaded = offlineTracks.any { it.track.id == track.id }
     val dlState = downloads[track.id]?.state
-    val dlBusy = dlState is DownloadState.Downloading || dlState == DownloadState.Queued
+    val dlBusy = dlState != null && dlState !is DownloadState.Failed
 
     // Tutup menu dulu, lalu jalankan aksinya.
     fun act(block: () -> Unit): () -> Unit = { onDismiss(); block() }
