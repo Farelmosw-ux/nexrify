@@ -246,6 +246,8 @@ class MainActivity : ComponentActivity() {
             setTurnScreenOn(false)
         }
         AppVisibility.set(false)
+        // Simpan antrean dan posisi lagu supaya bisa dilanjutkan walau proses dimatikan sistem saat di latar belakang.
+        runCatching { viewModel.persistPlaybackNow() }
         runCatching { id.nexrify.music.data.chat.ChatManager.getInstance().appForeground(false) }
         runCatching { id.nexrify.music.data.mubar.MubarManager.getInstance().setForeground(false) }
         runCatching { id.nexrify.music.data.call.CallManager.getInstance().setForeground(false) }
@@ -457,10 +459,21 @@ class MainActivity : ComponentActivity() {
                         // Musik Bareng: sinkron lagu, undangan masuk, dan lembar ruangan.
                         if (nexUser != null) id.nexrify.music.ui.components.MubarHost(viewModel)
                         if (nexUser != null) availableUpdate?.let { release ->
+                            val updateProgress by id.nexrify.music.data.update.AppUpdater.state.collectAsState()
+                            // Kembali dari pengaturan izin pasang: lanjutkan ke tombol Pasang.
+                            LaunchedEffect(resumeTick) {
+                                id.nexrify.music.data.update.AppUpdater.refreshPermission(appContext, release.version)
+                            }
                             UpdateDialog(
                                 release = release,
-                                onLater = { updateManager.later(release) },
-                                onUpdate = {
+                                progress = updateProgress,
+                                onLater = {
+                                    id.nexrify.music.data.update.AppUpdater.reset()
+                                    updateManager.later(release)
+                                },
+                                onUpdate = { id.nexrify.music.data.update.AppUpdater.start(appContext, release) },
+                                onInstall = { id.nexrify.music.data.update.AppUpdater.install(appContext) },
+                                onBrowser = {
                                     runCatching {
                                         appContext.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse(release.downloadUrl))
