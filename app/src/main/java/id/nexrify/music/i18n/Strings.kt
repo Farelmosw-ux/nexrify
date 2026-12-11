@@ -1743,4 +1743,11 @@ val S: Strings
     get() = LocalStrings.current
 
 /** Untuk kode non composable (event handler, ViewModel, service, widget). Selalu baca bahasa terbaru. */
-fun currentStrings(): Strings = Strings(SettingsManager.getInstance().isEnglish())
+fun currentStrings(): Strings = Strings(
+    // Tidak boleh pernah melempar: dipanggil dari init manajer, saluran notifikasi, dan service.
+    // Kalau pengaturan belum siap, ikuti bahasa sistem (Indonesia = "id" atau "in" di Android/Java lama).
+    runCatching { SettingsManager.getInstance().isEnglish() }.getOrElse {
+        val lang = runCatching { androidx.core.os.LocaleListCompat.getAdjustedDefault().get(0)?.language }.getOrNull()
+        lang != "id" && lang != "in"
+    }
+)
