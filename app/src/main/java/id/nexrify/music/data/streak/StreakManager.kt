@@ -1,7 +1,10 @@
 package id.nexrify.music.data.streak
 
 import android.content.Context
+import android.content.SharedPreferences
 import id.nexrify.music.NexrifyWidgetProvider
+import id.nexrify.music.data.account.AccountManager
+import id.nexrify.music.data.account.AccountSync
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +29,9 @@ data class StreakInfo(
  * Streak mendengarkan musik. Tiap hari (hari kalender di zona waktu perangkat) cukup mendengarkan 1 menit
  * supaya api menyala. Kalau satu hari terlewat apinya abu, tetapi streak masih aman. Kalau sampai 3 hari
  * berturut-turut tidak mendengarkan 1 menit pun, streak hangus. Sesudah 30 hari api naik tingkat jadi biru.
+ *
+ * Streak milik AKUN, bukan perangkat: data diberi penanda pemilik ([K_OWNER]), ikut tersinkron lewat [AccountSync],
+ * dan tidak pernah terbaca oleh akun lain yang masuk di perangkat yang sama.
  */
 class StreakManager private constructor(private val app: Context) {
 
@@ -36,12 +42,20 @@ class StreakManager private constructor(private val app: Context) {
 
     private var lastPersist = 0L
 
+    init {
+        // Setelah data akun diterapkan dari server atau dihapus saat keluar, hitung ulang dari penyimpanan.
+        runCatching { AccountSync.getInstance().addReloadHook { refresh() } }
+    }
+
     /** Dipanggil terus selama lagu benar-benar diputar. [ms] = lama sejak panggilan sebelumnya. */
     @Synchronized
     fun addListening(ms: Long) {
         if (ms <= 0) return
+        // Tanpa akun yang masuk, tidak ada streak yang bisa dihitung.
+        val uid = currentUserId() ?: return
         val today = LocalDate.now().toEpochDay()
         val p = prefs
+        claim(p, uid)
         var secDay = p.getLong(K_SEC_DAY, -1L)
         var sec = p.getFloat(K_SEC, 0f)
         if (secDay != today) { secDay = today; sec = 0f }
@@ -89,6 +103,7 @@ class StreakManager private constructor(private val app: Context) {
         private const val K_BEST = "best"
         private const val K_SEC = "sec"
         private const val K_SEC_DAY = "sec_day"
+        private const val K_OWNER = "owner"
         const val GOAL_SECONDS = 60
         /** Boleh tidak mendengarkan sampai 3 hari; hari ke 4 tanpa mendengarkan, streak hangus. */
         const val MAX_GAP_DAYS = 3L
@@ -111,9 +126,55 @@ class StreakManager private constructor(private val app: Context) {
             return StreakInfo(effective, state, todaySec, maxOf(best, effective), left)
         }
 
+        private fun prefs(context: Context): SharedPreferences =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        private fun currentUserId(): String? = runCatching { AccountManager.getInstance().userId() }.getOrNull()
+
+        /** Pastikan data streak di perangkat milik [uid]; data milik akun lain dibuang, data lama tanpa pemilik diambil alih. */
+        private fun claim(p: SharedPreferences, uid: String) {
+            val owner = p.getString(K_OWNER, null)
+            when {
+                owner == uid -> Unit
+                owner == null -> p.edit().putString(K_OWNER, uid).apply()
+                else -> p.edit().remove(K_COUNT).remove(K_LAST).remove(K_BEST).remove(K_SEC).remove(K_SEC_DAY)
+                    .putString(K_OWNER, uid).apply()
+            }
+        }
+
+        /**
+         * Dipanggil sekali saat aplikasi mulai: streak lama (dari versi sebelum streak per akun) diberikan ke akun
+         * yang sedang masuk, supaya tidak ikut terbaca oleh akun lain yang masuk sesudahnya.
+         */
+        fun adoptLegacy(context: Context) {
+            val uid = currentUserId() ?: return
+            val p = prefs(context)
+            if (p.getString(K_OWNER, null) != null) return
+            if (!p.contains(K_COUNT) && !p.contains(K_LAST)) return
+            p.edit().putString(K_OWNER, uid).apply()
+        }
+
+        /** Dipanggil [AccountSync] sebelum menerapkan data akun: buang sisa streak milik akun lain. True bila ada yang dibuang. */
+        fun dropForeign(context: Context, uid: String): Boolean {
+            val p = prefs(context)
+            val owner = p.getString(K_OWNER, null)
+            if (owner == null || owner == uid) return false
+            p.edit().remove(K_COUNT).remove(K_LAST).remove(K_BEST).remove(K_SEC).remove(K_SEC_DAY).remove(K_OWNER).commit()
+            return true
+        }
+
+        /** Dipanggil [AccountSync] setelah sinkron awal: data streak di perangkat sekarang milik [uid]. */
+        fun markOwner(context: Context, uid: String) {
+            val p = prefs(context)
+            if (p.getString(K_OWNER, null) != uid) p.edit().putString(K_OWNER, uid).commit()
+        }
+
         /** Baca langsung dari penyimpanan, aman dipanggil dari widget tanpa pemutar hidup. */
         fun snapshot(context: Context): StreakInfo {
-            val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val p = prefs(context)
+            val uid = currentUserId() ?: return StreakInfo()
+            val owner = p.getString(K_OWNER, null)
+            if (owner != null && owner != uid) return StreakInfo()
             return compute(
                 p.getInt(K_COUNT, 0), p.getLong(K_LAST, -1L), p.getLong(K_SEC_DAY, -1L),
                 p.getFloat(K_SEC, 0f), p.getInt(K_BEST, 0), LocalDate.now().toEpochDay()
