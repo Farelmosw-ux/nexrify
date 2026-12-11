@@ -3,6 +3,7 @@ package id.nexrify.music.data.update
 import android.content.Context
 import id.nexrify.music.data.remote.NexrifyApi
 import id.nexrify.music.data.remote.ReleaseInfo
+import id.nexrify.music.data.update.AppUpdater
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -54,12 +55,33 @@ class UpdateManager private constructor(private val context: Context) {
         if (!force && now - lastCheckAt < CHECK_INTERVAL_MS) return
         val release = fetchLatest().getOrNull() ?: return
         lastCheckAt = now
-        if (!isNewer(release)) {
+        val effective = withForce(release)
+        if (!isNewer(effective)) {
             _available.value = null
+            AppUpdater.cleanup(context)
             return
         }
-        if (!release.mandatory && snoozed(release)) return
-        _available.value = release
+        if (!effective.mandatory && snoozed(effective)) return
+        _available.value = effective
+    }
+
+    /**
+     * Tampilkan dialog update sekarang (tombol "Cek pembaruan" di Pengaturan), mengabaikan jeda "Nanti" dan batas 5 menit.
+     * Mengembalikan rilis terbaru; [available] terisi hanya kalau memang lebih baru dari yang terpasang.
+     */
+    suspend fun presentLatest(): Result<ReleaseInfo?> {
+        val result = fetchLatest()
+        val release = result.getOrNull()?.let { withForce(it) }
+        if (release != null && isNewer(release)) _available.value = release
+        return result.map { release }
+    }
+
+    /** Versi minimum dari panel: aplikasi di bawahnya dipaksa update, apa pun status "wajib" rilisnya. */
+    private fun withForce(release: ReleaseInfo): ReleaseInfo {
+        val forced = release.minVersionCode > 0 && installedCode() < release.minVersionCode
+        if (!forced) return release
+        // Rilis terbaru harus lebih baru dari yang terpasang, kalau tidak tidak ada yang bisa dipasang.
+        return if (release.versionCode > installedCode() || compareVersions(installedVersion(), release.version) < 0) release.copy(mandatory = true) else release
     }
 
     /** Pengguna menekan "Nanti": dialog tidak muncul lagi untuk versi ini selama 12 jam. */
