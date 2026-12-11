@@ -724,7 +724,8 @@ class CallManager private constructor(private val context: Context) {
         @Volatile private var instance: CallManager? = null
 
         fun init(context: Context): CallManager {
-            ensureChannels(context.applicationContext)
+            runCatching { ensureChannels(context.applicationContext ?: context) }
+                .onFailure { id.nexrify.music.util.CrashReporter.logNonFatal(it) }
             return instance ?: synchronized(this) { instance ?: CallManager(context.applicationContext).also { instance = it } }
         }
 
