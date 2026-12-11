@@ -17,7 +17,10 @@ class PlaybackStateStore(context: Context) {
         val index: Int,
         val positionMs: Long,
         val shuffle: Boolean,
-        val repeatMode: Int
+        val repeatMode: Int,
+        /** Sedang diputar saat terakhir disimpan (dipakai untuk lanjut putar otomatis). */
+        val wasPlaying: Boolean = false,
+        val savedAt: Long = 0L
     )
 
     private val prefs = context.applicationContext.getSharedPreferences("nexrify_playback_state", Context.MODE_PRIVATE)
@@ -45,6 +48,8 @@ class PlaybackStateStore(context: Context) {
             .putLong(KEY_POSITION, snapshot.positionMs.coerceAtLeast(0L))
             .putBoolean(KEY_SHUFFLE, snapshot.shuffle)
             .putInt(KEY_REPEAT, snapshot.repeatMode)
+            .putBoolean(KEY_PLAYING, snapshot.wasPlaying)
+            .putLong(KEY_SAVED_AT, System.currentTimeMillis())
             .apply()
     }
 
@@ -72,7 +77,9 @@ class PlaybackStateStore(context: Context) {
                 index = prefs.getInt(KEY_INDEX, 0).coerceIn(0, list.lastIndex),
                 positionMs = prefs.getLong(KEY_POSITION, 0L),
                 shuffle = prefs.getBoolean(KEY_SHUFFLE, false),
-                repeatMode = prefs.getInt(KEY_REPEAT, 0)
+                repeatMode = prefs.getInt(KEY_REPEAT, 0),
+                wasPlaying = prefs.getBoolean(KEY_PLAYING, false),
+                savedAt = prefs.getLong(KEY_SAVED_AT, 0L)
             )
         } catch (_: Exception) {
             null
@@ -89,6 +96,8 @@ class PlaybackStateStore(context: Context) {
         const val KEY_POSITION = "position"
         const val KEY_SHUFFLE = "shuffle"
         const val KEY_REPEAT = "repeat"
+        const val KEY_PLAYING = "playing"
+        const val KEY_SAVED_AT = "saved_at"
         const val KEEP_BEFORE = 10
         const val KEEP_AFTER = 70
     }
